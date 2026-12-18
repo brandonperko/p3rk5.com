@@ -33,6 +33,19 @@
   <a class="skip" href="#projects">Skip to the projects</a>
   <canvas id="grid" aria-hidden="true"></canvas>
 
+  <!-- The p3rk5 logo, top left, with no bar behind it: it scrolls away with the page. It is drawn in
+       the page so it follows light and dark, and takes its colours from ".logo" in styles.css. -->
+  <div class="wrap top">
+    <div class="brand">
+      <svg class="logo logo--top" viewBox="8 -146.32 612.6 192.63" role="img" aria-label="p3rk5">
+        <path class="lg-prompt" d="M16 -92.67L84.26 -50L16 -7.33L16 -22.67L59.74 -50L16 -77.33Z"/>
+        <path class="lg-ink" d="M123.6 38L123.6 -100L159.1 -100A30.5 30.5 0 0 1 189.6 -69.5L189.6 -30.5A30.5 30.5 0 0 1 159.1 0L130.1 0L130.1 -13L159.1 -13A17.5 17.5 0 0 0 176.6 -30.5L176.6 -69.5A17.5 17.5 0 0 0 159.1 -87L136.6 -87L136.6 38ZM304.1 -100L325.6 -100L325.6 -6.5L312.6 -6.5L312.6 -87L304.1 -87ZM302.1 -13L338.1 -13L338.1 0L302.1 0ZM312.6 -65.5A34.5 34.5 0 0 1 347.1 -100L350.6 -100A22.5 22.5 0 0 1 369.68 -89.42L358.66 -82.53A9.5 9.5 0 0 0 350.6 -87L347.1 -87A21.5 21.5 0 0 0 325.6 -65.5ZM406.6 -138L406.6 0L393.6 0L393.6 -138ZM400.1 -48.48L440.82 -100L457.38 -100L400.1 -27.52ZM422.09 -65.82L459.48 0L444.52 0L413.39 -54.82Z"/>
+        <path class="lg-num" d="M215.6 -138L278.62 -138L252.62 -91L249.1 -91A30.5 30.5 0 0 1 279.6 -60.5L279.6 -30.5A30.5 30.5 0 0 1 249.1 0L241.1 0A28.5 28.5 0 0 1 216.42 -14.25L227.68 -20.75A15.5 15.5 0 0 0 241.1 -13L249.1 -13A17.5 17.5 0 0 0 266.6 -30.5L266.6 -60.5A17.5 17.5 0 0 0 249.1 -78L230.58 -78L256.58 -125L215.6 -125ZM543.6 -138L543.6 -125L499.6 -125L499.6 -75.93L498.08 -71.75L486.6 -71.75L486.6 -138ZM488.12 -80.11A30.5 30.5 0 0 1 511.49 -91L519.1 -91A30.5 30.5 0 0 1 549.6 -60.5L549.6 -30.5A30.5 30.5 0 0 1 519.1 0L511.1 0A28.5 28.5 0 0 1 486.42 -14.25L497.68 -20.75A15.5 15.5 0 0 0 511.1 -13L519.1 -13A17.5 17.5 0 0 0 536.6 -30.5L536.6 -60.5A17.5 17.5 0 0 0 519.1 -78L511.49 -78A17.5 17.5 0 0 0 498.08 -71.75Z"/>
+        <path class="lg-cursor" d="M567.6 -138L612.6 -138L612.6 0L567.6 0Z"/>
+      </svg>
+    </div>
+  </div>
+
   <main id="main">
 
     <!-- ───────────── Hero ───────────── -->
@@ -116,14 +129,14 @@
 
         <article class="card card--otto reveal" id="otto" data-tilt>
           <div class="card-top">
-            <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: the letters O, t, t, O in blue, two by two on a dark square">
+            <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: the letters O, t, t, O, two by two, shading from blue to green">
               <defs>
-                <linearGradient id="otto-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2e35"/><stop offset="1" stop-color="#0f1014"/></linearGradient>
-                <linearGradient id="otto-g" gradientUnits="userSpaceOnUse" x1="0" y1="213" x2="0" y2="811"><stop offset="0" stop-color="#4f80f5"/><stop offset="1" stop-color="#2f5cd6"/></linearGradient>
+                <linearGradient id="otto-bg" x1="0" y1="0" x2="0" y2="1"><stop class="otto-bg-a" offset="0"/><stop class="otto-bg-b" offset="1"/></linearGradient>
+                <linearGradient id="otto-g" gradientUnits="userSpaceOnUse" x1="205" y1="205" x2="819" y2="819"><stop class="otto-g-a" offset="0"/><stop class="otto-g-b" offset="1"/></linearGradient>
               </defs>
               <rect width="1024" height="1024" rx="232" fill="url(#otto-bg)"/>
-              <rect x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="12"/>
-              <!-- The shapes are the app's own: Resources/Otto.icon/Assets/OttO.svg in Otto's repo. -->
+              <rect class="otto-rim" x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke-width="12"/>
+              <!-- The shapes and colours are the app's own: Resources/Otto.icon in Otto's repo. -->
               <g fill="url(#otto-g)">
                 <path fill-rule="evenodd" d="M263.2,213.0 H434.8 A50.2,50.2 0 0 1 485.0,263.2 V434.8 A50.2,50.2 0 0 1 434.8,485.0 H263.2 A50.2,50.2 0 0 1 213.0,434.8 V263.2 A50.2,50.2 0 0 1 263.2,213.0 Z M430.6,349.0 A81.6,81.6 0 1 0 267.4,349.0 A81.6,81.6 0 1 0 430.6,349.0 Z"/>
                 <path d="M630.1,213.0 L690.0,213.0 L690.0,398.2 A26.9,26.9 0 0 0 716.9,425.2 L731.8,425.2 L731.8,485.0 L716.9,485.0 A86.8,86.8 0 0 1 630.1,398.2 Z"/>
@@ -201,8 +214,6 @@ swift build -c release</code></pre>
 
   <footer class="site-footer">
     <div class="wrap foot">
-      <!-- The p3rk5 logo, drawn in the page so it follows light and dark. It takes its colours from
-           the site: see ".logo" in styles.css. -->
       <svg class="logo" viewBox="8 -146.32 612.6 192.63" role="img" aria-label="p3rk5">
         <path class="lg-prompt" d="M16 -92.67L84.26 -50L16 -7.33L16 -22.67L59.74 -50L16 -77.33Z"/>
         <path class="lg-ink" d="M123.6 38L123.6 -100L159.1 -100A30.5 30.5 0 0 1 189.6 -69.5L189.6 -30.5A30.5 30.5 0 0 1 159.1 0L130.1 0L130.1 -13L159.1 -13A17.5 17.5 0 0 0 176.6 -30.5L176.6 -69.5A17.5 17.5 0 0 0 159.1 -87L136.6 -87L136.6 38ZM304.1 -100L325.6 -100L325.6 -6.5L312.6 -6.5L312.6 -87L304.1 -87ZM302.1 -13L338.1 -13L338.1 0L302.1 0ZM312.6 -65.5A34.5 34.5 0 0 1 347.1 -100L350.6 -100A22.5 22.5 0 0 1 369.68 -89.42L358.66 -82.53A9.5 9.5 0 0 0 350.6 -87L347.1 -87A21.5 21.5 0 0 0 325.6 -65.5ZM406.6 -138L406.6 0L393.6 0L393.6 -138ZM400.1 -48.48L440.82 -100L457.38 -100L400.1 -27.52ZM422.09 -65.82L459.48 0L444.52 0L413.39 -54.82Z"/>

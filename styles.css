@@ -19,6 +19,9 @@
   --shadow: 0 24px 60px rgba(0, 0, 0, .5);
   --card-accent: var(--accent);
   --logo-prompt: #5c6b82;
+  --otto-tile-a: #171c25;
+  --otto-tile-b: #090b0f;
+  --otto-rim: rgba(255, 255, 255, .09);
 
   --radius: 18px;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -44,6 +47,9 @@
     --dot-hot: 44, 91, 220;
     --shadow: 0 22px 50px rgba(20, 32, 64, .13);
     --logo-prompt: #9aa3b2;
+    --otto-tile-a: #ffffff;
+    --otto-tile-b: #e9edf3;
+    --otto-rim: rgba(12, 22, 44, .08);
   }
 }
 /* …or when they have flipped it to light. Keep these two blocks the same. */
@@ -64,6 +70,9 @@
   --dot-hot: 44, 91, 220;
   --shadow: 0 22px 50px rgba(20, 32, 64, .13);
   --logo-prompt: #9aa3b2;
+  --otto-tile-a: #ffffff;
+  --otto-tile-b: #e9edf3;
+  --otto-rim: rgba(12, 22, 44, .08);
 }
 
 /* ───────── Base ───────── */
@@ -104,11 +113,12 @@ body::before {
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .45) 100%);
-  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .45) 100%);
+  /* Its own layer, so Safari repaints it every time the dots change. It fades toward the bottom
+     in the drawing itself (script.js), not through a CSS mask, which Safari can stop repainting. */
+  transform: translateZ(0);
 }
 
-main, .site-footer { position: relative; z-index: 1; }
+.top, main, .site-footer { position: relative; z-index: 1; }
 
 h1, h2, h3, p, ul { margin: 0; }
 ul { padding: 0; list-style: none; }
@@ -159,6 +169,24 @@ code, kbd, pre { font-family: var(--mono); }
 /* Things that only make sense when the script has loaded. */
 html:not(.js) .js-only { display: none !important; }
 
+/* ───────── Logo ───────── */
+
+/* Top left, with no bar behind it: it scrolls away with the page. */
+.top { padding-top: 28px; }
+.brand { display: inline-flex; }
+/* The logo. Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
+.logo { display: block; width: auto; overflow: visible; }
+.logo--top { height: 34px; }
+.lg-prompt { fill: var(--logo-prompt); transition: translate .25s cubic-bezier(.2, .8, .2, 1); }
+.lg-ink { fill: var(--text); }
+.lg-num { fill: var(--accent); }
+.lg-cursor { fill: var(--accent-2); }
+/* Up top, the cursor blinks the whole time, as a terminal's does. On hover the prompt leans in
+   (20 is in the drawing's own units: about 3 to 4 pixels on screen). */
+.logo--top .lg-cursor { animation: blink 1.1s steps(1, end) infinite; }
+.brand:hover .lg-prompt { translate: 20px 0; }
+@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+
 /* ───────── Hero ───────── */
 
 .hero {
@@ -166,7 +194,7 @@ html:not(.js) .js-only { display: none !important; }
   grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
   gap: 48px;
   align-items: center;
-  padding-block: 92px 56px;
+  padding-block: 60px 56px;
 }
 
 .eyebrow {
@@ -433,6 +461,13 @@ h2 {
   transition: rotate .5s cubic-bezier(.2, .8, .2, 1), scale .5s cubic-bezier(.2, .8, .2, 1);
 }
 .card:hover .app-icon { rotate: -6deg; scale: 1.06; }
+/* Otto's icon is coloured as the app's own is (Resources/Otto.icon/icon.json in Otto's repo): a dark
+   square in dark mode, a light one in light mode, and letters that run from this site's blue to its green. */
+.otto-bg-a { stop-color: var(--otto-tile-a); }
+.otto-bg-b { stop-color: var(--otto-tile-b); }
+.otto-g-a { stop-color: var(--accent); }
+.otto-g-b { stop-color: var(--accent-2); }
+.otto-rim { stroke: var(--otto-rim); }
 
 .status {
   display: inline-flex;
@@ -580,17 +615,12 @@ h2 {
 .foot nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-left: auto; }
 .foot a { color: var(--muted); text-decoration: none; }
 .foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
-/* The logo. Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
-.logo { display: block; height: 22px; width: auto; overflow: visible; translate: 0 1px; }
-.lg-prompt { fill: var(--logo-prompt); }
-.lg-ink { fill: var(--text); }
-.lg-num { fill: var(--accent); }
-.lg-cursor { fill: var(--accent-2); }
+.foot .logo { height: 22px; translate: 0 1px; }
 
 /* ───────── Smaller screens ───────── */
 
 @media (max-width: 960px) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 34px; padding-block: 56px 28px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 34px; padding-block: 44px 28px; }
   .get { grid-template-columns: minmax(0, 1fr); }
   .promises { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -600,7 +630,9 @@ h2 {
   .wrap { width: min(1120px, 100% - 36px); }
   .cards { grid-template-columns: minmax(0, 1fr); }
   .section { padding-block: 52px; }
-  .hero { gap: 26px; padding-block: 36px 20px; }
+  .top { padding-top: 22px; }
+  .logo--top { height: 28px; }
+  .hero { gap: 26px; padding-block: 30px 20px; }
   .term { font-size: 13.5px; }
   .term-out { height: 256px; padding: 14px 16px 6px; }
   .term-in { padding: 4px 16px 12px; }
@@ -626,6 +658,8 @@ h2 {
   .pulse { animation: none; }
   .js .reveal { opacity: 1; translate: none; }
   .card { transform: none; }
-  .btn, .app-icon, .promises li { transition: none; }
+  .btn, .app-icon, .promises li, .lg-prompt { transition: none; }
+  .logo--top .lg-cursor { animation: none; }
+  .brand:hover .lg-prompt { translate: none; }
   .card:hover .app-icon { rotate: none; scale: none; }
 }

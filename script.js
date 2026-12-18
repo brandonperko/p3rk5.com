@@ -28,7 +28,7 @@
   }
 
   /* ── The dot grid behind the page ───────────────────────────────
-     Dots near the pointer light up and lean away from it. */
+     Dots near the pointer light up and lean away from it. They fade toward the bottom of the window. */
   const grid = (() => {
     const canvas = $('#grid');
     const ctx = canvas.getContext('2d');
@@ -54,11 +54,15 @@
       draw();
     }
 
+    /* Full strength at the top of the window, a little under half at the bottom. */
+    function fadeAt(y) { return 1 - 0.55 * (y / h); }
+
     function draw() {
       ctx.clearRect(0, 0, w, h);
       const lit = [];
       ctx.fillStyle = dot;
       for (let y = GAP / 2; y < h; y += GAP) {
+        ctx.globalAlpha = fadeAt(y);
         for (let x = GAP / 2; x < w; x += GAP) {
           const dx = x - ptr.x, dy = y - ptr.y;
           const d = Math.sqrt(dx * dx + dy * dy);
@@ -74,11 +78,13 @@
         const k = (1 - d / REACH) * ptr.glow;
         const e = k * k;
         const push = e * 7 / (d || 1);
+        ctx.globalAlpha = fadeAt(y);
         ctx.fillStyle = `rgba(${hot}, ${0.14 + 0.8 * e})`;
         ctx.beginPath();
         ctx.arc(x + dx * push, y + dy * push, 0.9 + 2.3 * e, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
     }
 
     function tick() {
