@@ -18,7 +18,7 @@
 
   function paintTheme() {
     if (themeMeta) themeMeta.content = currentTheme() === 'light' ? '#f4f6f9' : '#090b0f';
-    grid.repaint();
+    backdrop.repaint();
   }
   function toggleTheme() {
     root.dataset.theme = currentTheme() === 'light' ? 'dark' : 'light';
@@ -26,41 +26,158 @@
     return currentTheme();
   }
 
-  /* ── The code behind the page ───────────────────────────────────
-     A faint field of hex bytes, like a dump of something encrypted. The bytes near the pointer
-     light up, lean away from it, and the closest ones keep changing. The field fades toward the
-     bottom of the window. It is drawn once; after that only the bytes near the pointer are redrawn. */
-  const grid = (() => {
+  /* ── The weather behind the page ────────────────────────────────
+     Dark (Tide) is still water: now and then a drop lands and its rings spread and fade, and the
+     pointer leaves a trail of small rings. Light (Frost) is slow snow, which drifts aside for the
+     pointer. Both fade toward the bottom of the window. For anyone who asks for less motion, each
+     is a still picture. */
+  const backdrop = (() => {
     const canvas = $('#grid');
     const ctx = canvas.getContext('2d');
-    const HEX = '0123456789abcdef';
-    const GAP_X = 38, GAP_Y = 30;   /* one byte per cell this size */
-    const REACH = 150;              /* how far from the pointer bytes light up */
-    const SIZE = 10.5;              /* type size of a resting byte */
-    const TURN = 140;               /* ms between changes for the bytes that keep changing */
-    let w = 0, h = 0, ink = '', hot = '', face = 'monospace';
-    const ptr = { x: -999, y: -999, tx: -999, ty: -999, glow: 0, want: 0 };
-    let frame = 0;
-    let last = null;                /* the block of cells drawn lit last time */
+    const TAU = Math.PI * 2;
+    const REACH = 130;              /* how far from the pointer snow moves aside */
+    let w = 0, h = 0, ink = '', scene = 'water';
+    let frame = 0, then = 0;
+    const ptr = { x: -999, y: -999, on: false, lastX: -999, lastY: -999, lastT: 0 };
 
-    /* The byte at a place in the field. A place always gives the same byte, so resizing the window
-       doesn't reshuffle them; "turn" picks a different one, for the bytes that keep changing. */
-    function byteAt(col, row, turn) {
-      let n = Math.imul(col + 1, 73856093) ^ Math.imul(row + 1, 19349663) ^ Math.imul(turn + 1, 83492791);
-      n = Math.imul(n ^ (n >>> 13), 1274126177);
-      n ^= n >>> 16;
-      return HEX[n & 15] + HEX[(n >>> 4) & 15];
-    }
+    const rand = (a, b) => a + Math.random() * (b - a);
     /* Full strength at the top of the window, a little under half at the bottom. */
-    function fadeAt(y) { return 1 - 0.55 * (y / h); }
+    const fadeAt = (y) => 1 - 0.55 * Math.min(1, Math.max(0, y / h));
 
-    function readColors() {
-      const cs = getComputedStyle(root);
-      ink = cs.getPropertyValue('--code').trim();
-      hot = cs.getPropertyValue('--code-hot').trim();
-      face = cs.getPropertyValue('--mono').trim() || 'monospace';
+    /* Water. A drop is a place where rings start. Each ring grows, slows and fades. */
+    const drops = [];
+    let nextDrop = 0;
+    /* Rings spread less far on a narrow window, so a phone's screen isn't all rings. */
+    const span = () => Math.min(1, Math.max(0.55, w / 1100));
+    function addDrop(x, y, reach, life, strength, rings, born) {
+      if (drops.length >= 48) drops.shift();
+      drops.push({ x, y, reach, life, strength, rings, born });
+    }
+    function drawDrop(d, age) {
+      const fade = fadeAt(d.y) * d.strength;
+      for (let i = 0; i < d.rings; i++) {
+        const t = age - i * 0.15;   /* each ring sets off a little after the one before */
+        if (t <= 0 || t >= 1) continue;
+        ctx.strokeStyle = `rgba(${ink}, ${(0.46 * (1 - t) * (1 - t) * (1 - i * 0.22) * fade).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(d.x, d.y, d.reach * t * (2 - t), 0, TAU);
+        ctx.stroke();
+      }
+    }
+    /* A few drops already under way, so the water is never empty when it first shows. */
+    function seedWater(now) {
+      drops.length = 0;
+      for (let i = 0; i < 5; i++) {
+        const life = rand(4400, 6400);
+        addDrop(rand(0, w), rand(0, h), rand(110, 210) * span(), life, rand(0.75, 1), 3, now - life * rand(0.08, 0.6));
+      }
+      nextDrop = now + rand(500, 1400);
+    }
+    function drawWater(now) {
+      if (now >= nextDrop) {
+        addDrop(rand(0, w), rand(0, h), rand(110, 210) * span(), rand(4400, 6400), rand(0.75, 1), 3, now);
+        nextDrop = now + rand(800, 1900);
+      }
+      ctx.lineWidth = 1;
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        const age = (now - d.born) / d.life;
+        if (age >= 1 + d.rings * 0.15) { drops.splice(i, 1); continue; }
+        drawDrop(d, age);
+      }
+    }
+    /* The still picture: the same few drops every time, caught part way. */
+    function stillWater() {
+      const SPOTS = [[0.14, 0.2, 0.5], [0.8, 0.12, 0.34], [0.46, 0.58, 0.62], [0.92, 0.66, 0.42], [0.24, 0.84, 0.3], [0.63, 0.3, 0.2]];
+      ctx.lineWidth = 1;
+      for (const [fx, fy, age] of SPOTS) {
+        drawDrop({ x: fx * w, y: fy * h, reach: 170 * span(), strength: 1, rings: 3 }, age);
+      }
     }
 
+    /* Snow. Each flake falls slowly and sways. The bigger ones are small crystals that turn. */
+    let flakes = [];
+    function newFlake(y) {
+      const size = rand(0.8, 2.3);
+      return {
+        x: rand(0, w), y, size,
+        fall: 7 + size * 7 + rand(0, 5),          /* px a second: the bigger ones look nearer, so fall faster */
+        sway: rand(8, 22), rate: rand(0.25, 0.7), phase: rand(0, TAU),
+        alpha: 0.3 + size * 0.2,
+        crystal: size > 1.75 && Math.random() < 0.7, turn: rand(0, TAU), spin: rand(-0.35, 0.35),
+        dx: 0, dy: 0,
+      };
+    }
+    /* About one flake for every patch of window this size. Flakes already falling stay where they are. */
+    function fitFlakes() {
+      const want = Math.round(Math.min(130, (w * h) / 17000));
+      while (flakes.length < want) flakes.push(newFlake(rand(0, h)));
+      flakes.length = want;
+    }
+    function drawSnow(now, dt) {
+      const t = now / 1000;
+      ctx.fillStyle = ctx.strokeStyle = `rgb(${ink})`;
+      ctx.lineWidth = 0.9;
+      ctx.lineCap = 'round';
+      const ease = Math.min(1, dt * 4);
+      for (const f of flakes) {
+        f.y += f.fall * dt;
+        if (f.y > h + 10 || f.x > w + 30) { f.x = rand(0, w); f.y = f.y > h + 10 ? -10 : f.y; f.dx = f.dy = 0; }
+        const bx = f.x + Math.sin(t * f.rate + f.phase) * f.sway;
+        /* Flakes near the pointer ease away from it, and ease back once it has gone. */
+        let tx = 0, ty = 0;
+        if (ptr.on) {
+          const ex = bx - ptr.x, ey = f.y - ptr.y;
+          const d = Math.sqrt(ex * ex + ey * ey) || 1;
+          if (d < REACH) {
+            const k = (1 - d / REACH) * (1 - d / REACH) * 34;
+            tx = ex / d * k;
+            ty = ey / d * k;
+          }
+        }
+        f.dx += (tx - f.dx) * ease;
+        f.dy += (ty - f.dy) * ease;
+        const x = bx + f.dx, y = f.y + f.dy;
+        ctx.globalAlpha = f.alpha * fadeAt(y);
+        ctx.beginPath();
+        if (f.crystal) {
+          const arm = f.size * 2.1;
+          for (let i = 0; i < 3; i++) {
+            const a = f.turn + t * f.spin + i * TAU / 6;
+            const ax = Math.cos(a) * arm, ay = Math.sin(a) * arm;
+            ctx.moveTo(x - ax, y - ay);
+            ctx.lineTo(x + ax, y + ay);
+          }
+          ctx.stroke();
+        } else {
+          ctx.arc(x, y, f.size, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    /* One frame of whichever scene the theme calls for. */
+    function paint(now, dt) {
+      ctx.clearRect(0, 0, w, h);
+      if (scene === 'snow') drawSnow(now, dt);
+      else if (lessMotion.matches) stillWater();
+      else drawWater(now);
+    }
+    /* About thirty frames a second is plenty for something this slow. */
+    function tick(now) {
+      frame = requestAnimationFrame(tick);
+      const gap = now - then;
+      if (gap < 30) return;
+      then = now;
+      if (gap > 2000 && scene === 'water') seedWater(now);   /* back from another tab */
+      paint(now, Math.min(0.05, gap / 1000));
+    }
+
+    function readTheme() {
+      ink = getComputedStyle(root).getPropertyValue('--weather').trim() || '128, 174, 255';
+      scene = currentTheme() === 'light' ? 'snow' : 'water';
+    }
     function resize() {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = window.innerWidth;
@@ -68,103 +185,54 @@
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      draw();
+      fitFlakes();
+      paint(performance.now(), 0);
     }
-
-    /* Wipe one cell and draw its byte: lit if the pointer is near, resting if not. */
-    function paintCell(col, row, turn) {
-      const x = GAP_X / 2 + col * GAP_X, y = GAP_Y / 2 + row * GAP_Y;
-      ctx.clearRect(x - GAP_X / 2, y - GAP_Y / 2, GAP_X, GAP_Y);
-      ctx.globalAlpha = fadeAt(y);
-      const dx = x - ptr.x, dy = y - ptr.y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      if (ptr.glow > 0.01 && d < REACH) {
-        const k = (1 - d / REACH) * ptr.glow;
-        const e = k * k;
-        const push = e * 7 / (d || 1);
-        ctx.fillStyle = `rgba(${hot}, ${0.14 + 0.76 * e})`;
-        ctx.font = `500 ${(SIZE + 3 * e).toFixed(1)}px ${face}`;
-        ctx.fillText(byteAt(col, row, k > 0.4 ? turn : 0), x + dx * push, y + dy * push);
-      } else {
-        ctx.fillStyle = ink;
-        ctx.font = `500 ${SIZE}px ${face}`;
-        ctx.fillText(byteAt(col, row, 0), x, y);
-      }
+    /* After the theme changes: the other scene, in the other colour. */
+    function repaint() {
+      readTheme();
+      const now = performance.now();
+      if (scene === 'water') seedWater(now);
+      paint(now, 0);
     }
-
-    /* The block of cells within reach of the pointer, or nothing when it isn't glowing. */
-    function near() {
-      if (ptr.glow <= 0.01) return null;
-      return {
-        c0: Math.max(0, Math.floor((ptr.x - REACH) / GAP_X)),
-        c1: Math.min(Math.ceil(w / GAP_X) - 1, Math.floor((ptr.x + REACH) / GAP_X)),
-        r0: Math.max(0, Math.floor((ptr.y - REACH) / GAP_Y)),
-        r1: Math.min(Math.ceil(h / GAP_Y) - 1, Math.floor((ptr.y + REACH) / GAP_Y)),
-      };
-    }
-    function paintBlock(b, turn) {
-      for (let row = b.r0; row <= b.r1; row++) {
-        for (let col = b.c0; col <= b.c1; col++) paintCell(col, row, turn);
-      }
-    }
-
-    /* Redraw what was lit last time and what is lit now. Everything else is already there. */
-    function drawNear() {
-      const turn = Math.floor(performance.now() / TURN);
-      const now = near();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      if (last) paintBlock(last, turn);
-      if (now) paintBlock(now, turn);
-      ctx.globalAlpha = 1;
-      last = now;
-    }
-
-    /* The whole field, from scratch. */
-    function draw() {
-      ctx.clearRect(0, 0, w, h);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      last = null;
-      paintBlock({ c0: 0, c1: Math.ceil(w / GAP_X) - 1, r0: 0, r1: Math.ceil(h / GAP_Y) - 1 },
-        Math.floor(performance.now() / TURN));
-      ctx.globalAlpha = 1;
-      last = near();
-    }
-
-    function tick() {
-      ptr.x += (ptr.tx - ptr.x) * 0.2;
-      ptr.y += (ptr.ty - ptr.y) * 0.2;
-      ptr.glow += (ptr.want - ptr.glow) * 0.12;
-      drawNear();
-      const settled = Math.abs(ptr.tx - ptr.x) < 0.3 && Math.abs(ptr.ty - ptr.y) < 0.3 &&
-        Math.abs(ptr.want - ptr.glow) < 0.01;
-      frame = settled ? 0 : requestAnimationFrame(tick);
-    }
-    const wake = () => { if (!frame) frame = requestAnimationFrame(tick); };
 
     function start() {
-      readColors();
+      readTheme();
+      w = window.innerWidth;
+      h = window.innerHeight;
+      seedWater(performance.now());
       resize();
       window.addEventListener('resize', resize);
       if (lessMotion.matches) return;
 
       window.addEventListener('pointermove', (e) => {
-        if (ptr.glow < 0.02) { ptr.x = e.clientX; ptr.y = e.clientY; }
-        ptr.tx = e.clientX;
-        ptr.ty = e.clientY;
-        ptr.want = 1;
-        wake();
+        ptr.x = e.clientX;
+        ptr.y = e.clientY;
+        ptr.on = true;
+        if (scene !== 'water') return;
+        /* A small ring every so often along the pointer's path, like a finger drawn through water. */
+        const now = performance.now();
+        const far = Math.hypot(e.clientX - ptr.lastX, e.clientY - ptr.lastY);
+        if (far > 56 || (far > 8 && now - ptr.lastT > 420)) {
+          addDrop(e.clientX, e.clientY, rand(30, 50), 1500, 0.8, 2, now);
+          ptr.lastX = e.clientX;
+          ptr.lastY = e.clientY;
+          ptr.lastT = now;
+        }
       }, { passive: true });
-      const fade = () => { ptr.want = 0; wake(); };
-      document.addEventListener('pointerleave', fade);
-      window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') fade(); }, { passive: true });
-      window.addEventListener('pointercancel', fade, { passive: true });
-      window.addEventListener('blur', fade);
-    }
+      /* A click or a tap lands like a drop. */
+      window.addEventListener('pointerdown', (e) => {
+        if (scene === 'water') addDrop(e.clientX, e.clientY, rand(90, 130), 2600, 1, 3, performance.now());
+      }, { passive: true });
+      const gone = () => { ptr.on = false; };
+      document.addEventListener('pointerleave', gone);
+      window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') gone(); }, { passive: true });
+      window.addEventListener('pointercancel', gone, { passive: true });
+      window.addEventListener('blur', gone);
 
-    /* After the colours change (light and dark): read them again and redraw the lot. */
-    const repaint = () => { readColors(); draw(); };
+      then = performance.now();
+      frame = requestAnimationFrame(tick);
+    }
 
     return { start, repaint };
   })();
@@ -253,7 +321,8 @@
         goTo('projects');
       },
       stonefold() {
-        say('A household budget with a calendar, reminders and notes built in.');
+        say('Your budget, planner, calendar, reminders and notes, together.');
+        say('Works offline and encrypts your data. No servers.');
         sayLink('stonefoldapp.com', 'https://stonefoldapp.com', 'its own site');
         say('Scrolling to its card.', 'ok');
         goTo('stonefold');
@@ -400,7 +469,7 @@
   }
 
   /* ── Go ─────────────────────────────────────────────────────── */
-  grid.start();
+  backdrop.start();
   systemLight.addEventListener('change', paintTheme);
 
   $$('[data-scramble="load"]').forEach((n) => {

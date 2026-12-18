@@ -14,14 +14,13 @@
   --accent-ink: #07101f;
   --glow-a: rgba(74, 122, 255, .20);
   --glow-b: rgba(78, 225, 193, .10);
-  --code: rgba(255, 255, 255, .10);
-  --code-hot: 109, 155, 255;
+  --weather: 128, 174, 255;
   --shadow: 0 24px 60px rgba(0, 0, 0, .5);
   --card-accent: var(--accent);
   --logo-prompt: #5c6b82;
-  --otto-tile-a: #171c25;
-  --otto-tile-b: #090b0f;
-  --otto-rim: rgba(255, 255, 255, .09);
+  --icon-tile-a: #171c25;
+  --icon-tile-b: #090b0f;
+  --icon-rim: rgba(255, 255, 255, .09);
 
   --radius: 18px;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -43,13 +42,12 @@
     --accent-ink: #ffffff;
     --glow-a: rgba(44, 91, 220, .13);
     --glow-b: rgba(10, 143, 121, .09);
-    --code: rgba(12, 22, 44, .11);
-    --code-hot: 44, 91, 220;
+    --weather: 92, 122, 184;
     --shadow: 0 22px 50px rgba(20, 32, 64, .13);
     --logo-prompt: #9aa3b2;
-    --otto-tile-a: #ffffff;
-    --otto-tile-b: #e9edf3;
-    --otto-rim: rgba(12, 22, 44, .08);
+    --icon-tile-a: #ffffff;
+    --icon-tile-b: #e9edf3;
+    --icon-rim: rgba(12, 22, 44, .08);
   }
 }
 /* …or when they have flipped it to light. Keep these two blocks the same. */
@@ -66,13 +64,12 @@
   --accent-ink: #ffffff;
   --glow-a: rgba(44, 91, 220, .13);
   --glow-b: rgba(10, 143, 121, .09);
-  --code: rgba(12, 22, 44, .11);
-  --code-hot: 44, 91, 220;
+  --weather: 92, 122, 184;
   --shadow: 0 22px 50px rgba(20, 32, 64, .13);
   --logo-prompt: #9aa3b2;
-  --otto-tile-a: #ffffff;
-  --otto-tile-b: #e9edf3;
-  --otto-rim: rgba(12, 22, 44, .08);
+  --icon-tile-a: #ffffff;
+  --icon-tile-b: #e9edf3;
+  --icon-rim: rgba(12, 22, 44, .08);
 }
 
 /* ───────── Base ───────── */
@@ -113,9 +110,9 @@ body::before {
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  /* The field of hex bytes behind the page (script.js draws it). Its own layer, so Safari repaints
-     it every time a byte changes. It fades toward the bottom in the drawing itself, not through
-     a CSS mask, which Safari can stop repainting. */
+  /* The weather behind the page (script.js draws it): water in dark, snow in light. Its own
+     layer, so Safari repaints it every frame. It fades toward the bottom in the drawing itself,
+     not through a CSS mask, which Safari can stop repainting. */
   transform: translateZ(0);
 }
 
@@ -429,14 +426,7 @@ h2 {
   transition: transform .25s ease-out, border-color .2s, box-shadow .3s;
   overflow: hidden;
 }
-.card--stonefold { --card-accent: #6cb2ff; }
-.card--otto { --card-accent: #6d9bff; }
-:root[data-theme="light"] .card--stonefold { --card-accent: #1b6ac4; }
-:root[data-theme="light"] .card--otto { --card-accent: #2c5bdc; }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .card--stonefold { --card-accent: #1b6ac4; }
-  :root:not([data-theme]) .card--otto { --card-accent: #2c5bdc; }
-}
+.card--stonefold, .card--otto { --card-accent: var(--accent); }
 
 /* A light that follows the pointer. */
 .card::before {
@@ -462,13 +452,13 @@ h2 {
   transition: rotate .5s cubic-bezier(.2, .8, .2, 1), scale .5s cubic-bezier(.2, .8, .2, 1);
 }
 .card:hover .app-icon { rotate: -6deg; scale: 1.06; }
-/* Otto's icon is coloured as the app's own is (Resources/Otto.icon/icon.json in Otto's repo): a dark
-   square in dark mode, a light one in light mode, and letters that run from this site's blue to its green. */
-.otto-bg-a { stop-color: var(--otto-tile-a); }
-.otto-bg-b { stop-color: var(--otto-tile-b); }
-.otto-g-a { stop-color: var(--accent); }
-.otto-g-b { stop-color: var(--accent-2); }
-.otto-rim { stroke: var(--otto-rim); }
+/* Both icons are coloured as the apps' own are: a dark square in dark mode, a light one in light
+   mode, and a mark that runs from this site's blue to its green. */
+.icon-tile-a { stop-color: var(--icon-tile-a); }
+.icon-tile-b { stop-color: var(--icon-tile-b); }
+.icon-ink-a { stop-color: var(--accent); }
+.icon-ink-b { stop-color: var(--accent-2); }
+.icon-rim { stroke: var(--icon-rim); }
 
 .status {
   display: inline-flex;
