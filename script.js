@@ -138,8 +138,9 @@
   }
 
   /* ── The pretend terminal ───────────────────────────────────────
-     It is the site's way around. A place's name is its section's id, so "otto" scrolls to #otto.
-     To add a place: a line here, a row and a button in index.html, and a command below. */
+     It is the site's way around. A place's name is the id of the part of the page it goes to,
+     so "otto" scrolls to #otto. To add a place: a line here, a row and a button in index.html,
+     and a command below. */
   const PLACES = [
     ['projects', 'both apps, side by side'],
     ['stonefold', 'budget and planner'],
@@ -148,7 +149,7 @@
     ['privacy', 'what this site keeps'],
   ];
 
-  function terminal(toyOtto) {
+  function terminal() {
     const box = $('#term'), out = $('#term-out'), log = $('#term-log'), places = $('#term-places'),
       form = $('#term-form'), input = $('#term-input');
     if (!box || !form || !log) return;
@@ -182,8 +183,8 @@
       help() {
         say('ls               every place on this site');
         say('projects         both apps, side by side');
-        say('stonefold        Stonefold, up close');
-        say('otto             Otto, up close');
+        say('stonefold        the budget and planner');
+        say('otto             the Mac window app');
         say('code             where to get Otto\'s code');
         say('privacy          what this site keeps');
         say('whoami           what this site knows about you');
@@ -200,19 +201,12 @@
       stonefold() {
         say('A household budget with a calendar, reminders and notes built in.');
         sayLink('stonefoldapp.com', 'https://stonefoldapp.com', 'its own site');
-        say('Scrolling to it. There is a toy version to try.', 'ok');
+        say('Scrolling to its card.', 'ok');
         goTo('stonefold');
       },
-      /* "otto" goes to Otto. "otto snap left" and "otto desk" work the toy desktop, as the real one's would. */
-      otto(verb, side) {
-        const did = toyOtto && verb ? toyOtto(verb, side) : '';
-        if (did) {
-          say(did + ' On the toy desktop, below.', 'ok');
-          return goTo('demo');
-        }
-        if (verb) say('The toy knows: otto snap left, right, up or down, and otto desk, write or thirds.', 'dim');
-        else say('One small menu bar app for the Mac that does the work of four.');
-        say('Scrolling to it. There is a toy version to try.', 'ok');
+      otto() {
+        say('One small menu bar app for the Mac that does the work of four.');
+        say('Scrolling to its card. Type code for the source.', 'ok');
         goTo('otto');
       },
       code() {
@@ -304,231 +298,6 @@
     });
   }
 
-  /* ── The toy Otto ───────────────────────────────────────────────
-     Three pretend windows. Frames are percentages of the toy screen: [x, y, width, height]. */
-  function ottoDemo() {
-    const demo = $('#demo'), stage = $('#stage');
-    if (!demo || !stage) return;
-    const cmdOut = $('#demo-cmd'), noteOut = $('#demo-note');
-    const T = 100 / 3;
-
-    const wins = {};
-    $$('.win', stage).forEach((node) => {
-      wins[node.dataset.win] = { node, name: node.dataset.name, frame: [0, 0, 50, 50], before: null, snap: null };
-    });
-    let order = ['notes', 'shell', 'browser'];   // back to front
-    const front = () => wins[order[order.length - 1]];
-
-    const MESS = { notes: [5, 9, 42, 54], browser: [27, 26, 50, 58], shell: [53, 6, 41, 46] };
-    const LAYOUTS = {
-      desk:   { label: 'Desk',   frames: { browser: [0, 0, 2 * T, 100], notes: [2 * T, 0, T, 50], shell: [2 * T, 50, T, 50] } },
-      write:  { label: 'Write',  frames: { notes: [0, 0, 50, 100], browser: [50, 0, 50, 58], shell: [50, 58, 50, 42] } },
-      thirds: { label: 'Thirds', frames: { notes: [0, 0, T, 100], browser: [T, 0, T, 100], shell: [2 * T, 0, T, 100] } },
-    };
-    /* Left and Right step through half, two-thirds and a third, as the real Otto does. */
-    const STEPS = [[50, 'half'], [2 * T, 'two-thirds'], [T, 'third']];
-
-    function place(win, frame) {
-      win.frame = frame;
-      const s = win.node.style;
-      s.left = frame[0] + '%';
-      s.top = frame[1] + '%';
-      s.width = frame[2] + '%';
-      s.height = frame[3] + '%';
-    }
-    function restack() {
-      order.forEach((id, i) => {
-        wins[id].node.style.zIndex = String(i + 1);
-        wins[id].node.classList.toggle('is-front', i === order.length - 1);
-      });
-    }
-    function raise(id) {
-      order = order.filter((x) => x !== id).concat(id);
-      restack();
-    }
-    function report(cmd, note) {
-      cmdOut.textContent = cmd;
-      noteOut.textContent = note;
-    }
-
-    function snap(side) {
-      const win = front();
-      if (side === 'down') {
-        if (!win.before) return report('otto snap down', 'Nothing to put back yet. Snap a window first.');
-        place(win, win.before);
-        win.before = null;
-        win.snap = null;
-        return report('otto snap down', win.name + ' is back where it was.');
-      }
-      if (!win.snap) win.before = win.frame;
-      if (side === 'up') {
-        win.snap = { side, step: 0 };
-        place(win, [0, 0, 100, 100]);
-        return report('otto snap up', win.name + ' fills the screen.');
-      }
-      const step = win.snap && win.snap.side === side ? (win.snap.step + 1) % STEPS.length : 0;
-      win.snap = { side, step };
-      const [width, word] = STEPS[step];
-      place(win, [side === 'left' ? 0 : 100 - width, 0, width, 100]);
-      report('otto snap ' + side, win.name + ': ' + side + ' ' + word + '.' + (step === 0 ? ' Press again for two-thirds.' : ''));
-    }
-
-    function layout(key) {
-      if (key === 'mess') {
-        Object.keys(wins).forEach((id) => {
-          const [x, y, w, h] = MESS[id];
-          const j = () => (lessMotion.matches ? 0 : Math.round((Math.random() - 0.5) * 8));
-          place(wins[id], [x + j(), y + j(), w, h]);
-          wins[id].before = null;
-          wins[id].snap = null;
-        });
-        return report('otto', 'Windows everywhere. Press 1, 2 or 3 to tidy up.');
-      }
-      const chosen = LAYOUTS[key];
-      if (!chosen) return;
-      Object.keys(chosen.frames).forEach((id) => {
-        place(wins[id], chosen.frames[id]);
-        wins[id].before = null;
-        wins[id].snap = null;
-      });
-      report('otto ' + key, 'Layout "' + chosen.label + '": every window moved at once.');
-    }
-
-    function press(button) {
-      if (!button) return;
-      button.classList.add('is-down');
-      setTimeout(() => button.classList.remove('is-down'), 130);
-    }
-
-    Object.keys(wins).forEach((id) => {
-      wins[id].node.addEventListener('click', () => {
-        raise(id);
-        report('otto', wins[id].name + ' is in front. Snap it with the arrows.');
-      });
-      wins[id].node.addEventListener('focus', () => raise(id));
-    });
-    $$('[data-snap]', demo).forEach((b) => b.addEventListener('click', () => snap(b.dataset.snap)));
-    $$('[data-layout]', demo).forEach((b) => b.addEventListener('click', () => layout(b.dataset.layout)));
-
-    const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' };
-    const DIGITS = { 1: 'desk', 2: 'write', 3: 'thirds' };
-    demo.addEventListener('keydown', (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (ARROWS[e.key]) {
-        e.preventDefault();
-        snap(ARROWS[e.key]);
-        press($('[data-snap="' + ARROWS[e.key] + '"]', demo));
-      } else if (DIGITS[e.key]) {
-        layout(DIGITS[e.key]);
-        press($('[data-layout="' + DIGITS[e.key] + '"]', demo));
-      }
-    });
-
-    /* Start scattered. */
-    Object.keys(wins).forEach((id) => place(wins[id], MESS[id]));
-    restack();
-
-    /* For the terminal: "otto snap left", "otto desk". Returns what it did, or nothing if it didn't follow. */
-    return (verb, side) => {
-      if (verb === 'snap' && Object.values(ARROWS).includes(side)) snap(side);
-      else if (LAYOUTS[verb]) layout(verb);
-      else return '';
-      return noteOut.textContent;
-    };
-  }
-
-  /* ── The toy Stonefold ──────────────────────────────────────────
-     Three made-up bills. Each press moves one along: not there, due, paid, not there.
-     A bill shows in the budget, on its day in the calendar and in the reminders at once. */
-  function foldDemo() {
-    const demo = $('#fold');
-    if (!demo) return;
-    const noteOut = $('#fold-note'), sentOut = $('#fold-sent'), leftOut = $('#fold-left'),
-      noneOut = $('#fold-none'), stateOut = $('#fold-state'), lockKey = $('[data-fold="lock"]', demo);
-    const PAYCHECK = 2400;
-    const BILLS = {
-      rent: { name: 'Rent', day: 1, nth: '1st', cost: 1450 },
-      power: { name: 'Power', day: 12, nth: '12th', cost: 96 },
-      net: { name: 'Internet', day: 20, nth: '20th', cost: 60 },
-    };
-    const START = { rent: 'due', power: 'off', net: 'off' };
-    const NEXT = { off: 'due', due: 'paid', paid: 'off' };
-    const DOES = { off: 'add it', due: 'mark it paid', paid: 'take it out' };
-    const state = Object.assign({}, START);
-    let locked = false;
-
-    function paint() {
-      let left = PAYCHECK;
-      Object.keys(BILLS).forEach((id, i) => {
-        const bill = BILLS[id], now = state[id], on = now !== 'off';
-        if (on) left -= bill.cost;
-        $$('[data-row="' + id + '"]', demo).forEach((row) => {
-          row.hidden = !on;
-          row.classList.toggle('is-paid', now === 'paid');
-        });
-        const day = $('[data-day="' + bill.day + '"]', demo);
-        day.classList.toggle('is-due', now === 'due');
-        day.classList.toggle('is-paid', now === 'paid');
-        const key = $('[data-bill="' + id + '"]', demo);
-        key.classList.toggle('is-on', on);
-        key.setAttribute('aria-pressed', String(on));
-        key.setAttribute('aria-label', bill.name + ': ' + DOES[now]);
-        $('kbd', key).textContent = now === 'paid' ? '✓' : String(i + 1);
-      });
-      leftOut.textContent = '$' + left.toLocaleString('en-US');
-      noneOut.hidden = Object.keys(state).some((id) => state[id] !== 'off');
-      demo.classList.toggle('is-locked', locked);
-      stateOut.textContent = locked ? 'Locked' : 'Unlocked';
-      lockKey.textContent = locked ? 'Unlock' : 'Lock';
-      lockKey.setAttribute('aria-pressed', String(locked));
-    }
-    function report(note) {
-      noteOut.textContent = note;
-      sentOut.classList.remove('blip');
-      void sentOut.offsetWidth;   // lets the same animation run again
-      sentOut.classList.add('blip');
-    }
-
-    function press(id) {
-      const bill = BILLS[id];
-      if (!bill) return;
-      if (locked) return report('Locked. Unlock it first.');
-      state[id] = NEXT[state[id]];
-      paint();
-      if (state[id] === 'due') report(bill.name + ': in the budget, on the ' + bill.nth + ', and a reminder to pay. Press again to mark it paid.');
-      else if (state[id] === 'paid') report(bill.name + ' is paid, in all three places. The real app asks first.');
-      else report(bill.name + ' is out of all three.');
-    }
-    function lock() {
-      locked = !locked;
-      paint();
-      report(locked
-        ? 'Locked. The budget, the planner and the notes each have their own key.'
-        : 'One unlock opens them all: Face ID, Touch ID or your passcode.');
-    }
-    function reset() {
-      Object.assign(state, START);
-      locked = false;
-      paint();
-      report('Back to the start.');
-    }
-
-    $$('[data-bill]', demo).forEach((b) => b.addEventListener('click', () => press(b.dataset.bill)));
-    lockKey.addEventListener('click', lock);
-    $('[data-fold="reset"]', demo).addEventListener('click', reset);
-    demo.addEventListener('keydown', (e) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      const id = Object.keys(BILLS)[Number(e.key) - 1];
-      if (!id) return;
-      press(id);
-      const key = $('[data-bill="' + id + '"]', demo);
-      key.classList.add('is-down');
-      setTimeout(() => key.classList.remove('is-down'), 130);
-    });
-
-    paint();
-  }
-
   /* ── Copy button ────────────────────────────────────────────── */
   function copyButtons() {
     $$('[data-copy]').forEach((btn) => {
@@ -591,9 +360,8 @@
     host.addEventListener('focus', () => scramble(n, 450));
   });
 
-  terminal(ottoDemo());
+  terminal();
   tilt();
-  foldDemo();
   copyButtons();
   reveals();
 })();

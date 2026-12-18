@@ -64,8 +64,8 @@
       </div>
 
       <!-- The terminal is the way around the site. Each place below is a plain link too, so it still
-           works where the script doesn't. To add a place: add a row here, a button in the strip under it,
-           and a line in PLACES at the top of the terminal's part of script.js. -->
+           works where the script doesn't. A place's name is the id of the part of the page it goes to.
+           To add one: a row here, a button in the strip under it, and a line in PLACES in script.js. -->
       <div class="term" id="term">
         <div class="term-bar" aria-hidden="true">
           <span class="lights"><i></i><i></i><i></i></span>
@@ -108,7 +108,7 @@
 
       <div class="cards">
 
-        <article class="card card--stonefold reveal" data-tilt>
+        <article class="card card--stonefold reveal" id="stonefold" data-tilt>
           <div class="card-top">
             <svg class="app-icon" viewBox="0 0 256 256" role="img" aria-label="Stonefold's mark: eight stones in a square fold with an opening at the bottom">
               <rect width="256" height="256" rx="58" fill="#1b1e26"/>
@@ -127,19 +127,13 @@
           <ul class="tags" aria-label="Runs on">
             <li>iPhone</li><li>iPad</li><li>Mac</li>
           </ul>
-          <div class="card-links">
-            <a class="card-link card-link--down" href="#stonefold">
-              Try it up close
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m0 0-5-5m5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </a>
-            <a class="card-link" href="https://stonefoldapp.com" rel="noopener noreferrer">
-              stonefoldapp.com
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8m0 0H9.5M16 8v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </a>
-          </div>
+          <a class="card-link" href="https://stonefoldapp.com" rel="noopener noreferrer">
+            Visit stonefoldapp.com
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8m0 0H9.5M16 8v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
         </article>
 
-        <article class="card card--otto reveal" data-tilt>
+        <article class="card card--otto reveal" id="otto" data-tilt>
           <div class="card-top">
             <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: the letters O, t, t, O in blue, two by two on a dark square">
               <defs>
@@ -166,8 +160,8 @@
           <ul class="tags" aria-label="Details">
             <li>Mac</li><li>Swift</li><li>No dependencies</li>
           </ul>
-          <a class="card-link card-link--down" href="#otto">
-            Try it and get the code
+          <a class="card-link card-link--down" href="#code">
+            Get the code
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m0 0-5-5m5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </a>
         </article>
@@ -175,202 +169,11 @@
       </div>
     </section>
 
-    <!-- ───────────── Stonefold ─────────────
-         What this says about Stonefold comes from stonefoldapp.com. Keep the two in step. -->
-    <section class="wrap section section--stonefold" id="stonefold">
-      <header class="section-head reveal">
-        <p class="kicker">01 / Stonefold</p>
-        <h2>Stonefold, up close</h2>
-        <p class="section-lede">A household budget with a calendar, reminders and notes built in. Enter a bill once and it turns up everywhere it matters. It is still being finished, so here is the idea in miniature.</p>
-      </header>
-
-      <div class="close-grid">
-
-        <div class="demo reveal" id="fold" tabindex="0" role="group" aria-label="A toy version of Stonefold. Keys 1, 2 and 3 add a bill. Press one again to mark it paid.">
-          <div class="fold">
-            <div class="fold-bar" aria-hidden="true">
-              <span>Toy Stonefold</span>
-              <span class="fold-state">
-                <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path class="open" d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="shut" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                <span id="fold-state">Unlocked</span>
-              </span>
-            </div>
-            <div class="fold-stage">
-              <div class="pane pane--budget">
-                <p class="pane-title">Budget</p>
-                <ul class="pane-rows">
-                  <li><span>Paycheck</span><b>$2,400</b></li>
-                  <li data-row="rent"><span>Rent</span><b>$1,450</b></li>
-                  <li data-row="power" hidden><span>Power</span><b>$96</b></li>
-                  <li data-row="net" hidden><span>Internet</span><b>$60</b></li>
-                </ul>
-                <p class="pane-foot"><span>Left over</span><b id="fold-left">$950</b></p>
-              </div>
-              <div class="pane pane--cal">
-                <p class="pane-title">Calendar</p>
-                <div class="cal">
-                  <b>S</b><b>M</b><b>T</b><b>W</b><b>T</b><b>F</b><b>S</b>
-                  <i></i><i></i><i data-day="1">1</i><i data-day="2">2</i><i data-day="3">3</i><i data-day="4">4</i><i data-day="5">5</i><i data-day="6">6</i><i data-day="7">7</i><i data-day="8">8</i><i data-day="9">9</i><i data-day="10">10</i><i data-day="11">11</i><i data-day="12">12</i><i data-day="13">13</i><i data-day="14">14</i><i data-day="15">15</i><i data-day="16">16</i><i data-day="17">17</i><i data-day="18">18</i><i data-day="19">19</i><i data-day="20">20</i><i data-day="21">21</i><i data-day="22">22</i><i data-day="23">23</i><i data-day="24">24</i><i data-day="25">25</i><i data-day="26">26</i><i data-day="27">27</i><i data-day="28">28</i><i data-day="29">29</i><i data-day="30">30</i>
-                </div>
-              </div>
-              <div class="pane pane--rem">
-                <p class="pane-title">Reminders</p>
-                <ul class="pane-rows">
-                  <li data-row="rent"><i></i><span>Pay rent</span><em>1st</em></li>
-                  <li data-row="power" hidden><i></i><span>Pay power</span><em>12th</em></li>
-                  <li data-row="net" hidden><i></i><span>Pay internet</span><em>20th</em></li>
-                </ul>
-                <p class="pane-none" id="fold-none" hidden>Nothing due.</p>
-              </div>
-              <div class="fold-cover" aria-hidden="true">
-                <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                <b>Locked</b>
-                <span>Each part sits in its own encrypted file.</span>
-              </div>
-            </div>
-          </div>
-
-          <div class="demo-controls">
-            <div class="keys" role="group" aria-label="Add a bill, then press it again to mark it paid">
-              <span class="keys-label">Bills</span>
-              <button type="button" class="key wide" data-bill="rent"><kbd>1</kbd>Rent</button>
-              <button type="button" class="key wide" data-bill="power"><kbd>2</kbd>Power</button>
-              <button type="button" class="key wide" data-bill="net"><kbd>3</kbd>Internet</button>
-            </div>
-            <div class="keys" role="group" aria-label="Lock it, or start over">
-              <span class="keys-label">App</span>
-              <button type="button" class="key wide" data-fold="lock" aria-pressed="false">Lock</button>
-              <button type="button" class="key wide ghost" data-fold="reset">Start over</button>
-            </div>
-          </div>
-
-          <p class="demo-status" aria-live="polite">
-            <span class="prompt" aria-hidden="true">●</span>
-            <code id="fold-sent">sent: nothing</code>
-            <span class="dim" id="fold-note">Rent is in all three. Press 1 to mark it paid, or add another bill.</span>
-          </p>
-          <p class="demo-caption">A toy version, here in the page, with made-up numbers. The real Stonefold keeps yours in encrypted files on your own devices.</p>
-        </div>
-
-        <div class="close-side">
-          <ul class="features reveal">
-            <li><h3>Budget</h3><p>Plan each paycheck, from the bills to what's left over, then compare the plan with what you actually spend.</p></li>
-            <li><h3>Bills</h3><p>Set a bill to repeat and it appears on its day in the calendar, with a reminder to pay.</p></li>
-            <li><h3>Planner</h3><p>Calendar, reminders and notes kept together, with an Inbox for anything you haven't sorted yet.</p></li>
-            <li><h3>Trackers</h3><p>Mark the days you stayed on budget or went to the gym, and see the whole year in squares.</p></li>
-            <li><h3>Private</h3><p>It works offline and encrypts what you keep. Nothing leaves your devices unless you turn on iCloud sync.</p></li>
-          </ul>
-        </div>
-
-      </div>
-
+    <!-- ───────────── Otto's code ───────────── -->
+    <section class="wrap section section--code" id="code">
       <div class="get reveal">
         <div class="get-copy">
-          <h3>See the real thing</h3>
-          <p>Stonefold is being finished for iPhone, iPad and Mac, with no date set. Its own site has pictures of the app, the guide and the privacy page.</p>
-          <div class="get-actions">
-            <a class="btn primary" href="https://stonefoldapp.com" rel="noopener noreferrer">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8m0 0H9.5M16 8v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Visit stonefoldapp.com
-            </a>
-            <a class="btn" href="https://stonefoldapp.com/guide/" rel="noopener noreferrer">Read the guide</a>
-          </div>
-        </div>
-        <div class="get-code">
-          <div class="codeblock">
-            <div class="codeblock-bar"><span>Your data, out any time</span></div>
-            <pre><code>Calendar     .ics
-Reminders    .csv and .ics
-Notes        .md
-Budget       .xlsx</code></pre>
-          </div>
-          <p class="fine">Export Everything writes what you keep into a folder you choose, in everyday formats other apps can read.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ───────────── Otto ───────────── -->
-    <section class="wrap section" id="otto">
-      <header class="section-head reveal">
-        <p class="kicker">02 / Otto</p>
-        <h2>Otto, up close</h2>
-        <p class="section-lede">One app instead of four: window layouts, snapping, text grab and clipboard history, all from the menu bar. I built it for my own Mac. The code is here to read and build.</p>
-      </header>
-
-      <div class="close-grid">
-
-        <div class="demo reveal" id="demo" tabindex="0" role="group" aria-label="A toy version of Otto. Arrow keys snap the front window. Keys 1, 2 and 3 apply a layout.">
-          <div class="desk">
-            <div class="menubar" aria-hidden="true">
-              <span>Toy desktop</span>
-              <span class="mb-right">
-                <svg viewBox="0 0 1024 1024"><path fill="currentColor" fill-rule="evenodd" d="M348,252 H676 A96,96 0 0 1 772,348 V676 A96,96 0 0 1 676,772 H348 A96,96 0 0 1 252,676 V348 A96,96 0 0 1 348,252 Z M668,512 A156,156 0 1 0 356,512 A156,156 0 1 0 668,512 Z"/></svg>
-                Otto
-              </span>
-            </div>
-            <div class="stage" id="stage">
-              <button type="button" class="win win--notes" data-win="notes" data-name="Notes" aria-label="Notes window. Press to bring it to the front.">
-                <span class="win-in">
-                  <span class="win-bar"><i></i><i></i><i></i><b>Notes</b></span>
-                  <span class="win-body"><span class="sk w70"></span><span class="sk w90"></span><span class="sk w50"></span><span class="sk w80"></span><span class="sk w40"></span></span>
-                </span>
-              </button>
-              <button type="button" class="win win--browser" data-win="browser" data-name="Browser" aria-label="Browser window. Press to bring it to the front.">
-                <span class="win-in">
-                  <span class="win-bar"><i></i><i></i><i></i><b>Browser</b></span>
-                  <span class="win-body"><span class="sk pill"></span><span class="sk block"></span><span class="sk w80"></span><span class="sk w60"></span></span>
-                </span>
-              </button>
-              <button type="button" class="win win--shell" data-win="shell" data-name="Terminal" aria-label="Terminal window. Press to bring it to the front.">
-                <span class="win-in">
-                  <span class="win-bar"><i></i><i></i><i></i><b>Terminal</b></span>
-                  <span class="win-body"><span class="sk w40 g"></span><span class="sk w70"></span><span class="sk w30 g"></span><span class="sk w60"></span></span>
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <div class="demo-controls">
-            <div class="keys" role="group" aria-label="Snap the front window">
-              <span class="keys-label">Snap</span>
-              <button type="button" class="key" data-snap="left" aria-label="Snap left">←</button>
-              <button type="button" class="key" data-snap="right" aria-label="Snap right">→</button>
-              <button type="button" class="key" data-snap="up" aria-label="Fill the screen">↑</button>
-              <button type="button" class="key" data-snap="down" aria-label="Put the window back">↓</button>
-            </div>
-            <div class="keys" role="group" aria-label="Apply a layout">
-              <span class="keys-label">Layouts</span>
-              <button type="button" class="key wide" data-layout="desk"><kbd>1</kbd>Desk</button>
-              <button type="button" class="key wide" data-layout="write"><kbd>2</kbd>Write</button>
-              <button type="button" class="key wide" data-layout="thirds"><kbd>3</kbd>Thirds</button>
-              <button type="button" class="key wide ghost" data-layout="mess">Mess it up</button>
-            </div>
-          </div>
-
-          <p class="demo-status" aria-live="polite">
-            <span class="prompt" aria-hidden="true">$</span>
-            <code id="demo-cmd">otto</code>
-            <span class="dim" id="demo-note">Pick a window, then snap it. Press ← twice for two-thirds.</span>
-          </p>
-          <p class="demo-caption">A toy version, here in the page. The real Otto moves real windows, with Control-Option and the same keys.</p>
-        </div>
-
-        <div class="close-side">
-          <ul class="features reveal">
-            <li><h3>Layouts</h3><p>Arrange your windows once, save that under a name, and bring it back with a shortcut, the menu or the terminal.</p></li>
-            <li><h3>Snapping</h3><p>Drag a window to an edge or corner, or press a shortcut, and it fills that part of the screen.</p></li>
-            <li><h3>Text grab</h3><p>Drag a box around anything on screen and its text is on the clipboard.</p></li>
-            <li><h3>Clipboard history</h3><p>The last 100 text copies, forgotten at restart. Plain text when you want it.</p></li>
-            <li><h3>Private</h3><p>No network code at all. What you copy or grab is never written to disk.</p></li>
-          </ul>
-
-        </div>
-
-      </div>
-
-      <div class="get reveal" id="code">
-        <div class="get-copy">
-          <h3>Get the code</h3>
+          <h2>Get the code</h2>
           <p>Otto is written in Swift and uses only what's built into macOS. It needs macOS 27.3 or later and Xcode's command line tools.</p>
           <div class="get-actions">
             <a class="btn primary" href="https://github.com/brandonperko/otto/archive/refs/heads/main.zip" rel="noopener noreferrer">
@@ -401,7 +204,7 @@ swift build -c release</code></pre>
     <!-- ───────────── Privacy ───────────── -->
     <section class="wrap section" id="privacy">
       <header class="section-head reveal">
-        <p class="kicker">03 / This site</p>
+        <p class="kicker">This site</p>
         <h2>It minds its own business too</h2>
       </header>
       <ul class="promises reveal">
@@ -426,8 +229,7 @@ swift build -c release</code></pre>
       <span class="foot-note">© 2026 · No cookies. No tracking.</span>
       <nav aria-label="Footer">
         <a href="#projects">Projects</a>
-        <a href="#stonefold">Stonefold</a>
-        <a href="#otto">Otto</a>
+        <a href="#code">Otto's code</a>
         <a href="#privacy">Privacy</a>
         <a href="https://github.com/brandonperko/otto" rel="noopener noreferrer">GitHub</a>
       </nav>
