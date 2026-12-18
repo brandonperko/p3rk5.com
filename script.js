@@ -10,228 +10,402 @@
   const $$ = (sel, el = document) => Array.from(el.querySelectorAll(sel));
   const lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const systemLight = window.matchMedia('(prefers-color-scheme: light)');
+  /* A mouse or trackpad, as against a finger on glass. */
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
   /* ── Light and dark ─────────────────────────────────────────────
-     Follows the system. The terminal's theme command flips it for this visit only. */
+     Follows the system. The theme command flips it for this visit only.
+     The dark look is called Tide and the light one Frost. */
   const themeMeta = $('meta[name="theme-color"]');
   const currentTheme = () => root.dataset.theme || (systemLight.matches ? 'light' : 'dark');
+  const lookName = () => (currentTheme() === 'light' ? 'frost' : 'tide');
 
   function paintTheme() {
     if (themeMeta) themeMeta.content = currentTheme() === 'light' ? '#f4f6f9' : '#090b0f';
     backdrop.repaint();
   }
-  function toggleTheme() {
-    root.dataset.theme = currentTheme() === 'light' ? 'dark' : 'light';
+  function setTheme(name) {
+    root.dataset.theme = name;
     paintTheme();
-    return currentTheme();
   }
 
-  /* ── The weather behind the page ────────────────────────────────
-     Dark (Tide) is still water: now and then a drop lands and its rings spread and fade, and the
-     pointer leaves a trail of small rings. Light (Frost) is slow snow, which drifts aside for the
-     pointer. Both fade toward the bottom of the window. For anyone who asks for less motion, each
-     is a still picture. */
+  /* ── The background ─────────────────────────────────────────────
+     A field of faint dots in both looks. Nothing moves until the visitor does.
+     Dark (Tide): the dots lie on still water. The pointer rests on it like a fingertip: the dots
+     around it part and light up, and moving it sends soft waves out that sway the dots they pass.
+     Only the pointer does this. Nothing drops in, and typing leaves the water alone.
+     Light (Frost): the dots lie blurred behind frosted glass. The pointer rubs the glass clear:
+     the dots under it sharpen and take colour, and the path it took frosts over again behind it.
+     For anyone who asks for less motion, it is the dots alone. */
   const backdrop = (() => {
     const canvas = $('#grid');
     const ctx = canvas.getContext('2d');
     const TAU = Math.PI * 2;
-    const REACH = 130;              /* how far from the pointer snow moves aside */
-    let w = 0, h = 0, ink = '', scene = 'water';
-    let frame = 0, then = 0;
-    const ptr = { x: -999, y: -999, on: false, lastX: -999, lastY: -999, lastT: 0 };
+    const GAP = 30;             /* one dot per square this size */
+    const CELL = GAP / 4;       /* the water is worked out on a finer grid; every fourth point is a dot */
+    const SPEED = 0.25;         /* how fast waves travel; above 0.5 the sums run away */
+    const SHEEN = 0.75;         /* how brightly the lit side of a wave shows */
+    const LEAN = 22;            /* how far a dot sways on a slope */
+    const NEAR = 150;           /* water: how far from the pointer the dots part and light up */
+    const REACH = 170;          /* frost: how far from the pointer the glass is clear */
+    const FROSTS = 0.985;       /* frost: how much of a rubbed path is still clear a moment later */
+    const CALM = 0.008;         /* water flatter than this counts as still */
 
-    const rand = (a, b) => a + Math.random() * (b - a);
+    let w = 0, h = 0, dpr = 1, scene = 'water';
+    let dot = '', hot = '', hot2 = '';
+    let cols = 0, rows = 0;
+    /* One grid of numbers serves both looks. On water it is the height of each point, now and a
+       moment ago, and how fast each point dies down. On frost it is how clear the glass is there. */
+    let cur = null, prev = null, hold = null;
+    let sheen = null, sheenCtx = null, sheenImg = null;   /* the grid as a picture, drawn small and stretched to fit */
+    let grain = null;                              /* the frost on the glass */
+    let frame = 0, last = 0, owed = 0, swell = 0;
+    const ptr = { x: -999, y: -999, seen: false, glow: 0, want: 0 };
+    const lamp = { x: -999, y: -999 };
+
     /* Full strength at the top of the window, a little under half at the bottom. */
     const fadeAt = (y) => 1 - 0.55 * Math.min(1, Math.max(0, y / h));
+    /* Start the loop if it is at rest. It stops itself once everything has settled. */
+    const wake = () => {
+      if (frame || lessMotion.matches) return;
+      last = performance.now() - 16;
+      frame = requestAnimationFrame(tick);
+    };
 
-    /* Water. A drop is a place where rings start. Each ring grows, slows and fades. */
-    const drops = [];
-    let nextDrop = 0;
-    /* Rings spread less far on a narrow window, so a phone's screen isn't all rings. */
-    const span = () => Math.min(1, Math.max(0.55, w / 1100));
-    function addDrop(x, y, reach, life, strength, rings, born) {
-      if (drops.length >= 48) drops.shift();
-      drops.push({ x, y, reach, life, strength, rings, born });
-    }
-    function drawDrop(d, age) {
-      const fade = fadeAt(d.y) * d.strength;
-      for (let i = 0; i < d.rings; i++) {
-        const t = age - i * 0.15;   /* each ring sets off a little after the one before */
-        if (t <= 0 || t >= 1) continue;
-        ctx.strokeStyle = `rgba(${ink}, ${(0.46 * (1 - t) * (1 - t) * (1 - i * 0.22) * fade).toFixed(3)})`;
-        ctx.beginPath();
-        ctx.arc(d.x, d.y, d.reach * t * (2 - t), 0, TAU);
-        ctx.stroke();
-      }
-    }
-    /* A few drops already under way, so the water is never empty when it first shows. */
-    function seedWater(now) {
-      drops.length = 0;
-      for (let i = 0; i < 5; i++) {
-        const life = rand(4400, 6400);
-        addDrop(rand(0, w), rand(0, h), rand(110, 210) * span(), life, rand(0.75, 1), 3, now - life * rand(0.08, 0.6));
-      }
-      nextDrop = now + rand(500, 1400);
-    }
-    function drawWater(now) {
-      if (now >= nextDrop) {
-        addDrop(rand(0, w), rand(0, h), rand(110, 210) * span(), rand(4400, 6400), rand(0.75, 1), 3, now);
-        nextDrop = now + rand(800, 1900);
-      }
-      ctx.lineWidth = 1;
-      for (let i = drops.length - 1; i >= 0; i--) {
-        const d = drops[i];
-        const age = (now - d.born) / d.life;
-        if (age >= 1 + d.rings * 0.15) { drops.splice(i, 1); continue; }
-        drawDrop(d, age);
-      }
-    }
-    /* The still picture: the same few drops every time, caught part way. */
-    function stillWater() {
-      const SPOTS = [[0.14, 0.2, 0.5], [0.8, 0.12, 0.34], [0.46, 0.58, 0.62], [0.92, 0.66, 0.42], [0.24, 0.84, 0.3], [0.63, 0.3, 0.2]];
-      ctx.lineWidth = 1;
-      for (const [fx, fy, age] of SPOTS) {
-        drawDrop({ x: fx * w, y: fy * h, reach: 170 * span(), strength: 1, rings: 3 }, age);
-      }
-    }
+    /* ── Water ── */
 
-    /* Snow. Each flake falls slowly and sways. The bigger ones are small crystals that turn. */
-    let flakes = [];
-    function newFlake(y) {
-      const size = rand(0.8, 2.3);
-      return {
-        x: rand(0, w), y, size,
-        fall: 7 + size * 7 + rand(0, 5),          /* px a second: the bigger ones look nearer, so fall faster */
-        sway: rand(8, 22), rate: rand(0.25, 0.7), phase: rand(0, TAU),
-        alpha: 0.3 + size * 0.2,
-        crystal: size > 1.75 && Math.random() < 0.7, turn: rand(0, TAU), spin: rand(-0.35, 0.35),
-        dx: 0, dy: 0,
-      };
-    }
-    /* About one flake for every patch of window this size. Flakes already falling stay where they are. */
-    function fitFlakes() {
-      const want = Math.round(Math.min(130, (w * h) / 17000));
-      while (flakes.length < want) flakes.push(newFlake(rand(0, h)));
-      flakes.length = want;
-    }
-    function drawSnow(now, dt) {
-      const t = now / 1000;
-      ctx.fillStyle = ctx.strokeStyle = `rgb(${ink})`;
-      ctx.lineWidth = 0.9;
-      ctx.lineCap = 'round';
-      const ease = Math.min(1, dt * 4);
-      for (const f of flakes) {
-        f.y += f.fall * dt;
-        if (f.y > h + 10 || f.x > w + 30) { f.x = rand(0, w); f.y = f.y > h + 10 ? -10 : f.y; f.dx = f.dy = 0; }
-        const bx = f.x + Math.sin(t * f.rate + f.phase) * f.sway;
-        /* Flakes near the pointer ease away from it, and ease back once it has gone. */
-        let tx = 0, ty = 0;
-        if (ptr.on) {
-          const ex = bx - ptr.x, ey = f.y - ptr.y;
-          const d = Math.sqrt(ex * ex + ey * ey) || 1;
-          if (d < REACH) {
-            const k = (1 - d / REACH) * (1 - d / REACH) * 34;
-            tx = ex / d * k;
-            ty = ey / d * k;
-          }
+    /* Press the water down (or lift it) around a point. On frost: rub the glass clear there. */
+    function press(x, y, amount, spread, most = 1.3) {
+      if (!cur) return;
+      const cx = x / CELL, cy = y / CELL;
+      const x0 = Math.max(1, Math.floor(cx - spread)), x1 = Math.min(cols - 2, Math.ceil(cx + spread));
+      const y0 = Math.max(1, Math.floor(cy - spread)), y1 = Math.min(rows - 2, Math.ceil(cy + spread));
+      for (let gy = y0; gy <= y1; gy++) {
+        for (let gx = x0; gx <= x1; gx++) {
+          const d2 = ((gx - cx) * (gx - cx) + (gy - cy) * (gy - cy)) / (spread * spread);
+          if (d2 >= 1) continue;
+          const i = gy * cols + gx;
+          cur[i] = Math.max(-most, Math.min(most, cur[i] + amount * (1 - d2) * (1 - d2)));
         }
-        f.dx += (tx - f.dx) * ease;
-        f.dy += (ty - f.dy) * ease;
-        const x = bx + f.dx, y = f.y + f.dy;
-        ctx.globalAlpha = f.alpha * fadeAt(y);
-        ctx.beginPath();
-        if (f.crystal) {
-          const arm = f.size * 2.1;
-          for (let i = 0; i < 3; i++) {
-            const a = f.turn + t * f.spin + i * TAU / 6;
-            const ax = Math.cos(a) * arm, ay = Math.sin(a) * arm;
-            ctx.moveTo(x - ax, y - ay);
-            ctx.lineTo(x + ax, y + ay);
+      }
+      swell = Math.max(swell, Math.abs(amount));
+    }
+    /* The pointer drawn through the water from one place to the next. A slow pointer barely
+       disturbs it; a quick one leaves a wake. */
+    function stir(x0, y0, x1, y1) {
+      const far = Math.hypot(x1 - x0, y1 - y0);
+      if (far < 0.5 || far > 260) return;
+      const steps = Math.max(1, Math.ceil(far / CELL));
+      const amount = -0.02 * Math.min(1, far / CELL);
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        press(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, amount, 4.5);
+      }
+    }
+    /* Move every point of the water on by one sixtieth of a second. */
+    function step() {
+      const W = cols;
+      let most = 0;
+      for (let gy = 1; gy < rows - 1; gy++) {
+        let i = gy * W + 1;
+        for (let gx = 1; gx < W - 1; gx++, i++) {
+          const c = cur[i];
+          const v = (2 * c - prev[i] + SPEED * (cur[i - 1] + cur[i + 1] + cur[i - W] + cur[i + W] - 4 * c)) * hold[i];
+          prev[i] = v;
+          if (v > most) most = v; else if (-v > most) most = -v;
+        }
+      }
+      const was = cur;
+      cur = prev;
+      prev = was;
+      swell = most;
+    }
+    function drawWater() {
+      const W = cols;
+      ctx.clearRect(0, 0, w, h);
+
+      /* The lit side of each wave, as a soft sheen. */
+      const data = sheenImg.data;
+      for (let gy = 1; gy < rows - 1; gy++) {
+        const f = fadeAt(gy * CELL) * 255;
+        let i = gy * W + 1;
+        for (let gx = 1; gx < W - 1; gx++, i++) {
+          const slope = (cur[i - 1] - cur[i + 1]) + (cur[i - W] - cur[i + W]);
+          data[i * 4 + 3] = slope > 0 ? Math.min(0.17, slope * SHEEN) * f : 0;
+        }
+      }
+      sheenCtx.putImageData(sheenImg, 0, 0);
+      ctx.drawImage(sheen, -CELL / 2, -CELL / 2, W * CELL, rows * CELL);
+      const on = ptr.glow > 0.004;
+      if (on) light(lamp.x, lamp.y, 230, hot, 0.085 * ptr.glow);
+
+      /* The dots. One on flat water is plain. One on a wave sways with the slope and lights up.
+         Those around the pointer part from it and light up, the nearest the most. */
+      ctx.fillStyle = dot;
+      const lit = [];
+      for (let gy = 2; gy < rows - 1; gy += 4) {
+        const y = gy * CELL;
+        ctx.globalAlpha = fadeAt(y);
+        let i = gy * W + 2;
+        for (let gx = 2; gx < W - 1; gx += 4, i += 4) {
+          const x = gx * CELL;
+          const sx = cur[i + 1] - cur[i - 1], sy = cur[i + W] - cur[i - W];
+          let e = Math.abs(cur[i]) * 3 + (Math.abs(sx) + Math.abs(sy)) * 2.4;
+          let ox = -sx * LEAN, oy = -sy * LEAN;
+          if (on) {
+            const dx = x - lamp.x, dy = y - lamp.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < NEAR * NEAR) {
+              const d = Math.sqrt(d2) || 1;
+              const k = (1 - d / NEAR) * (1 - d / NEAR) * ptr.glow;
+              e += k * 0.85;
+              ox += (dx / d) * k * 9;
+              oy += (dy / d) * k * 9;
+            }
           }
-          ctx.stroke();
-        } else {
-          ctx.arc(x, y, f.size, 0, TAU);
+          if (e > 0.03) lit.push(x + ox, y + oy, Math.min(1, e));
+          else ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
+        }
+      }
+      ctx.globalAlpha = 1;
+      for (let n = 0; n < lit.length; n += 3) {
+        const e = lit[n + 2];
+        ctx.fillStyle = `rgba(${hot}, ${((0.15 + 0.72 * e) * fadeAt(lit[n + 1])).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(lit[n], lit[n + 1], 0.85 + 1.5 * e, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    /* ── Frost ── */
+
+    function makeGrain() {
+      const size = 128;
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = size;
+      const tctx = tile.getContext('2d');
+      const img = tctx.createImageData(size, size);
+      for (let i = 0; i < size * size; i++) {
+        const o = i * 4;
+        if (Math.random() < 0.5) {            /* a speck of ice */
+          img.data[o] = img.data[o + 1] = img.data[o + 2] = 255;
+          img.data[o + 3] = Math.random() * 90;
+        } else {                              /* a speck of shadow */
+          img.data[o] = 40; img.data[o + 1] = 60; img.data[o + 2] = 100;
+          img.data[o + 3] = Math.random() * 15;
+        }
+      }
+      tctx.putImageData(img, 0, 0);
+      grain = ctx.createPattern(tile, 'repeat');
+    }
+    function light(x, y, r, rgb, strength) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(${rgb}, ${strength.toFixed(3)})`);
+      g.addColorStop(0.5, `rgba(${rgb}, ${(strength * 0.42).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    /* The pointer rubbed across the glass from one place to the next. */
+    function rub(x0, y0, x1, y1) {
+      const far = Math.hypot(x1 - x0, y1 - y0);
+      if (far < 0.5 || far > 260) return;
+      const steps = Math.max(1, Math.ceil(far / (CELL * 2)));
+      const amount = 0.2 * Math.min(1, far / (CELL * 2));
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        press(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, amount, 9, 1);
+      }
+    }
+    /* The glass frosts over again, a little each moment. */
+    function refrost(beats) {
+      const keep = Math.pow(FROSTS, beats);
+      let most = 0;
+      for (let i = 0; i < cur.length; i++) {
+        const v = cur[i] * keep;
+        cur[i] = v;
+        if (v > most) most = v;
+      }
+      swell = most;
+    }
+    function drawFrost() {
+      const W = cols;
+      ctx.clearRect(0, 0, w, h);
+      const on = ptr.glow > 0.004;
+      /* Colour shows through wherever the glass is clear: along the rubbed path, and under the pointer. */
+      if (swell > 0) {
+        const data = sheenImg.data;
+        for (let gy = 1; gy < rows - 1; gy++) {
+          const f = fadeAt(gy * CELL) * 255 * 0.3;
+          let i = gy * W + 1;
+          for (let gx = 1; gx < W - 1; gx++, i++) data[i * 4 + 3] = cur[i] * f;
+        }
+        sheenCtx.putImageData(sheenImg, 0, 0);
+        ctx.drawImage(sheen, -CELL / 2, -CELL / 2, W * CELL, rows * CELL);
+      }
+      if (on) light(lamp.x, lamp.y, 240, hot, 0.15 * ptr.glow);
+      /* The frost on the glass: one speck to a point, whatever the screen. */
+      if (grain) {
+        const k = dpr >= 2 ? 2 : 1;
+        ctx.save();
+        ctx.setTransform(k, 0, 0, k, 0, 0);
+        ctx.fillStyle = grain;
+        ctx.fillRect(0, 0, canvas.width / k, canvas.height / k);
+        ctx.restore();
+      }
+      /* The dots: soft and pale behind the frost, sharp and coloured where the glass is clear. */
+      ctx.fillStyle = dot;
+      const lit = [];
+      for (let gy = 2; gy < rows - 1; gy += 4) {
+        const y = gy * CELL;
+        ctx.globalAlpha = fadeAt(y) * 0.6;
+        let i = gy * W + 2;
+        for (let gx = 2; gx < W - 1; gx += 4, i += 4) {
+          const x = gx * CELL;
+          let e = cur[i];
+          if (on) {
+            const dx = x - lamp.x, dy = y - lamp.y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < REACH * REACH) {
+              const k = 1 - Math.sqrt(d2) / REACH;
+              e += k * k * ptr.glow;
+            }
+          }
+          if (e > 0.03) { lit.push(x, y, Math.min(1, e)); continue; }
+          ctx.beginPath();
+          ctx.arc(x, y, 1.7, 0, TAU);
           ctx.fill();
         }
       }
       ctx.globalAlpha = 1;
+      for (let n = 0; n < lit.length; n += 3) {
+        const e = lit[n + 2];
+        ctx.fillStyle = `rgba(${hot}, ${((0.12 + 0.6 * e) * fadeAt(lit[n + 1])).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(lit[n], lit[n + 1], 1.7 - 0.5 * Math.min(1, e * 3) + 1.3 * e, 0, TAU);
+        ctx.fill();
+      }
     }
 
-    /* One frame of whichever scene the theme calls for. */
-    function paint(now, dt) {
-      ctx.clearRect(0, 0, w, h);
-      if (scene === 'snow') drawSnow(now, dt);
-      else if (lessMotion.matches) stillWater();
-      else drawWater(now);
+    /* ── Both ── */
+
+    function paint() {
+      if (!w) return;
+      if (scene === 'frost') drawFrost();
+      else drawWater();
     }
-    /* About thirty frames a second is plenty for something this slow. */
     function tick(now) {
-      frame = requestAnimationFrame(tick);
-      const gap = now - then;
-      if (gap < 30) return;
-      then = now;
-      if (gap > 2000 && scene === 'water') seedWater(now);   /* back from another tab */
-      paint(now, Math.min(0.05, gap / 1000));
+      frame = 0;
+      const gap = Math.min(64, now - last);
+      last = now;
+      /* The light under the pointer glides after it, and fades in and out. */
+      const beats = gap / 16.7;
+      const ease = (k) => 1 - Math.pow(1 - k, beats);
+      ptr.glow += (ptr.want - ptr.glow) * ease(0.09);
+      lamp.x += (ptr.x - lamp.x) * ease(0.2);
+      lamp.y += (ptr.y - lamp.y) * ease(0.2);
+      let moving = Math.abs(ptr.want - ptr.glow) > 0.004 ||
+        (ptr.glow > 0.004 && (Math.abs(ptr.x - lamp.x) > 0.4 || Math.abs(ptr.y - lamp.y) > 0.4));
+      if (scene === 'water') {
+        owed += gap;
+        let done = 0;
+        while (owed >= 16 && done < 3) { step(); owed -= 16; done++; }
+        if (done === 3) owed = 0;
+      } else if (swell) refrost(beats);
+      if (swell > CALM) moving = true;
+      else if (swell) { cur.fill(0); prev.fill(0); swell = 0; }
+      paint();
+      if (moving) frame = requestAnimationFrame(tick);
     }
 
     function readTheme() {
-      ink = getComputedStyle(root).getPropertyValue('--weather').trim() || '128, 174, 255';
-      scene = currentTheme() === 'light' ? 'snow' : 'water';
+      const cs = getComputedStyle(root);
+      dot = cs.getPropertyValue('--dot').trim() || 'rgba(255, 255, 255, .15)';
+      hot = cs.getPropertyValue('--ripple').trim() || '109, 155, 255';
+      hot2 = cs.getPropertyValue('--ripple-2').trim() || '78, 225, 193';
+      scene = currentTheme() === 'light' ? 'frost' : 'water';
+      if (sheenImg) tint();
+    }
+    /* The picture of the grid takes the theme's colour (blue for the lit side of a wave, green for
+       a rubbed path); only how strongly each point shows changes after this. */
+    function tint() {
+      const rgb = (scene === 'frost' ? hot2 : hot).split(',').map(Number);
+      const data = sheenImg.data;
+      for (let o = 0; o < data.length; o += 4) {
+        data[o] = rgb[0]; data[o + 1] = rgb[1]; data[o + 2] = rgb[2]; data[o + 3] = 0;
+      }
     }
     function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       w = window.innerWidth;
       h = window.innerHeight;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      fitFlakes();
-      paint(performance.now(), 0);
+      const c = Math.ceil(w / CELL) + 3, r = Math.ceil(h / CELL) + 3;
+      if (c !== cols || r !== rows) {
+        cols = c;
+        rows = r;
+        cur = new Float32Array(cols * rows);
+        prev = new Float32Array(cols * rows);
+        /* Waves die down a little each moment, and quickly near the edges, so they don't bounce back. */
+        hold = new Float32Array(cols * rows);
+        for (let gy = 0; gy < rows; gy++) {
+          for (let gx = 0; gx < cols; gx++) {
+            const edge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
+            hold[gy * cols + gx] = edge < 8 ? 0.9 + 0.0095 * edge : 0.976;
+          }
+        }
+        sheen = document.createElement('canvas');
+        sheen.width = cols;
+        sheen.height = rows;
+        sheenCtx = sheen.getContext('2d');
+        sheenImg = sheenCtx.createImageData(cols, rows);
+        tint();
+        swell = 0;
+      }
+      paint();
     }
-    /* After the theme changes: the other scene, in the other colour. */
+    /* After the theme changes: the other scene, in the other colours. */
     function repaint() {
       readTheme();
-      const now = performance.now();
-      if (scene === 'water') seedWater(now);
-      paint(now, 0);
+      if (cur) { cur.fill(0); prev.fill(0); swell = 0; }
+      ptr.glow = 0;
+      ptr.want = ptr.seen ? 1 : 0;
+      lamp.x = ptr.x;
+      lamp.y = ptr.y;
+      paint();
+      if (ptr.want) wake();
     }
-
     function start() {
       readTheme();
-      w = window.innerWidth;
-      h = window.innerHeight;
-      seedWater(performance.now());
+      makeGrain();
       resize();
       window.addEventListener('resize', resize);
       if (lessMotion.matches) return;
 
-      window.addEventListener('pointermove', (e) => {
-        ptr.x = e.clientX;
-        ptr.y = e.clientY;
-        ptr.on = true;
-        if (scene !== 'water') return;
-        /* A small ring every so often along the pointer's path, like a finger drawn through water. */
-        const now = performance.now();
-        const far = Math.hypot(e.clientX - ptr.lastX, e.clientY - ptr.lastY);
-        if (far > 56 || (far > 8 && now - ptr.lastT > 420)) {
-          addDrop(e.clientX, e.clientY, rand(30, 50), 1500, 0.8, 2, now);
-          ptr.lastX = e.clientX;
-          ptr.lastY = e.clientY;
-          ptr.lastT = now;
-        }
-      }, { passive: true });
-      /* A click or a tap lands like a drop. */
+      /* The pointer is at this place now. If it was already on the page, it came here through
+         the water, or across the glass. */
+      const here = (x, y, drawn) => {
+        if (drawn && ptr.seen) (scene === 'water' ? stir : rub)(ptr.x, ptr.y, x, y);
+        if (ptr.glow < 0.02) { lamp.x = x; lamp.y = y; }
+        ptr.want = 1;
+        ptr.x = x;
+        ptr.y = y;
+        ptr.seen = true;
+        wake();
+      };
+      window.addEventListener('pointermove', (e) => here(e.clientX, e.clientY, true), { passive: true });
+      /* A finger set down lights the spot under it, with no move needed. */
       window.addEventListener('pointerdown', (e) => {
-        if (scene === 'water') addDrop(e.clientX, e.clientY, rand(90, 130), 2600, 1, 3, performance.now());
+        if (e.pointerType !== 'mouse') here(e.clientX, e.clientY, false);
       }, { passive: true });
-      const gone = () => { ptr.on = false; };
+      const gone = () => { ptr.seen = false; ptr.want = 0; wake(); };
       document.addEventListener('pointerleave', gone);
       window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') gone(); }, { passive: true });
       window.addEventListener('pointercancel', gone, { passive: true });
       window.addEventListener('blur', gone);
-
-      then = performance.now();
-      frame = requestAnimationFrame(tick);
     }
 
     return { start, repaint };
@@ -258,232 +432,321 @@
     };
     requestAnimationFrame(step);
   }
+  function decodes(el) {
+    $$('[data-scramble]', el).forEach((n) => {
+      scramble(n, 1100);
+      n.addEventListener('pointerenter', () => scramble(n, 600));
+    });
+  }
 
-  /* ── The pretend terminal ───────────────────────────────────────
-     It is the site's way around. A place's name is the id of the part of the page it goes to,
-     so "otto" scrolls to #otto. To add a place: a line here, a row and a button in index.html,
-     and a command below. */
+  /* ── The terminal ───────────────────────────────────────────────
+     The whole page. A place's name is the id of its section in "shelf" in index.html: typing or
+     tapping the name prints a copy of that section under the prompt.
+     To add a place: a line here, a row in the list and a section in "shelf" in index.html, and a
+     button in "keys". */
   const PLACES = [
-    ['projects', 'both apps, side by side'],
-    ['stonefold', 'budget and planner'],
+    ['stonefold', 'budget, planner, calendar, reminders, notes'],
     ['otto', 'Mac window layouts'],
-    ['code', 'get Otto\'s source'],
+    ['code', 'Otto\'s source'],
     ['privacy', 'what this site keeps'],
+  ];
+  const EXTRAS = [
+    ['ls', 'every place on this site'],
+    ['theme', 'flip light and dark'],
+    ['clear', 'wipe the screen'],
+    ['home', 'back to the start'],
   ];
 
   function terminal() {
-    const box = $('#term'), out = $('#term-out'), log = $('#term-log'), places = $('#term-places'),
-      form = $('#term-form'), input = $('#term-input');
-    if (!box || !form || !log) return;
-    const history = [];
-    let at = 0;
+    const intro = $('#intro'), log = $('#log'), form = $('#prompt'), input = $('#cmd'), keys = $('.keys');
+    if (!log || !form || !input) return;
+    const typed = $('.typed', form), typedA = $('#typed-a'), typedB = $('#typed-b'), cursor = $('#cursor');
+    const shelf = new Map($$('[data-place]').map((s) => [s.id, s]));
+    const names = [...PLACES, ...EXTRAS].map(([name]) => name).concat('help', 'whoami');
+    const past = [];
+    let at = 0, entry = null, shown = '', tapping = false;
 
-    const add = (node) => { log.appendChild(node); return node; };
+    const SVG = 'http://www.w3.org/2000/svg';
     const el = (tag, cls, text) => {
       const n = document.createElement(tag);
       if (cls) n.className = cls;
       if (text != null) n.textContent = text;
       return n;
     };
-    const say = (text, cls) => add(el('div', 'tl' + (cls ? ' ' + cls : ''), text));
-    function sayLink(label, href, note) {
-      const row = el('div', 'tl row');
-      const a = el('a', '', label);
-      a.href = href;
-      if (/^https:/.test(href)) a.rel = 'noopener noreferrer';
-      row.append(a, el('span', 'dim', note));
-      return add(row);
+    /* The small logo that stands in front of a command once it has been run. */
+    function mark() {
+      const svg = document.createElementNS(SVG, 'svg');
+      svg.setAttribute('class', 'logo logo--sm');
+      svg.setAttribute('viewBox', '8 -146.32 541.6 192.63');
+      svg.setAttribute('aria-hidden', 'true');
+      const use = document.createElementNS(SVG, 'use');
+      use.setAttribute('href', '#logo-name');
+      svg.appendChild(use);
+      return svg;
     }
-    const goTo = (id) => {
-      const target = document.getElementById(id);
-      if (target) target.scrollIntoView({ behavior: lessMotion.matches ? 'auto' : 'smooth', block: 'start' });
-    };
-    const list = () => PLACES.forEach(([name, note]) => sayLink(name + '/', '#' + name, note));
+    const say = (text, cls) => entry.appendChild(el('p', 'line' + (cls ? ' ' + cls : ''), text));
+    /* A name that can be tapped, and what it is. */
+    function row(name, note, slash) {
+      const line = el('div', 'row');
+      const a = el('a', '', name + (slash ? '/' : ''));
+      a.href = '#' + name;
+      a.dataset.cmd = name;
+      line.append(a, el('span', 'dim', note));
+      return entry.appendChild(line);
+    }
+    /* Print a place: a copy of its section, without the command line written above it there. */
+    function print(name) {
+      const box = el('div', 'printout');
+      Array.from(shelf.get(name).cloneNode(true).children).forEach((child) => {
+        if (!child.classList.contains('cmdline')) box.appendChild(child);
+      });
+      entry.appendChild(box);
+      shown = name;
+    }
     const tidy = (name) => (name || '').replace(/^\.?\//, '').replace(/\/$/, '');
+    function wipe() {
+      log.textContent = '';
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      return 'wiped';
+    }
 
     const commands = {
       help() {
-        say('ls               every place on this site');
-        say('projects         both apps, side by side');
-        say('stonefold        the budget and planner');
-        say('otto             the Mac window app');
-        say('code             where to get Otto\'s code');
-        say('privacy          what this site keeps');
-        say('whoami           what this site knows about you');
-        say('theme            flip light and dark');
-        say('clear            wipe this window');
+        PLACES.forEach(([name, note]) => row(name, note));
+        EXTRAS.forEach(([name, note]) => row(name, note));
       },
-      ls: list,
-      projects() {
-        sayLink('stonefold/', '#stonefold', 'budget and planner');
-        sayLink('otto/', '#otto', 'Mac window layouts');
-        say('Scrolling to both.', 'ok');
-        goTo('projects');
-      },
-      stonefold() {
-        say('Your budget, planner, calendar, reminders and notes, together.');
-        say('Works offline and encrypts your data. No servers.');
-        sayLink('stonefoldapp.com', 'https://stonefoldapp.com', 'its own site');
-        say('Scrolling to its card.', 'ok');
-        goTo('stonefold');
-      },
-      otto() {
-        say('One small menu bar app for the Mac that does the work of four.');
-        say('Scrolling to its card. Type code for the source.', 'ok');
-        goTo('otto');
-      },
-      code() {
-        say('git clone https://github.com/brandonperko/otto.git');
-        say('Scrolling to the download.', 'ok');
-        goTo('code');
-      },
-      git() { commands.code(); },
-      privacy() {
-        say('No cookies. No analytics. Nothing kept in your browser.');
-        say('Scrolling to the rest.', 'ok');
-        goTo('privacy');
-      },
-      open(name) {
-        const place = tidy(name);
-        if (PLACES.some(([known]) => known === place)) commands[place]();
-        else say('open what? Try: open otto', 'err');
-      },
-      cd(name) { commands.open(name); },
+      ls() { PLACES.forEach(([name, note]) => row(name, note, true)); },
       whoami() {
+        const top = $('#top');
+        const line = el('p', 'headline');
+        Array.from($('.headline', top).childNodes).forEach((n) => line.appendChild(n.cloneNode(true)));
+        entry.append(line, $('.counts', top).cloneNode(true));
+        decodes(line);
+      },
+      who() {
         say('visitor');
         say('No cookies and no analytics here, so that is all this site knows.', 'dim');
       },
-      theme() { say('theme: ' + toggleTheme(), 'ok'); },
+      stonefold() { print('stonefold'); },
+      otto() { print('otto'); },
+      code() { print('code'); },
+      privacy() { print('privacy'); },
+      projects() { print('stonefold'); print('otto'); shown = 'projects'; },
+      git() { commands.code(); },
+      open(name) {
+        const place = tidy(name);
+        if (shelf.has(place)) commands[place]();
+        else if (!place || place === '~') return commands.home();
+        else say('no such place: ' + place + '. Try ls.', 'err');
+        return undefined;
+      },
+      cd(name) { return commands.open(name); },
+      cat(name) { return commands.open(name || '?'); },
+      theme() {
+        setTheme(currentTheme() === 'light' ? 'dark' : 'light');
+        say('theme: ' + lookName(), 'ok');
+      },
+      tide() { setTheme('dark'); say('theme: tide', 'ok'); },
+      frost() { setTheme('light'); say('theme: frost', 'ok'); },
       clear() {
-        log.textContent = '';
-        if (places) places.hidden = true;
+        intro.hidden = true;
+        return wipe();
+      },
+      home() {
+        intro.hidden = false;
+        return wipe();
       },
       sudo() { say('Nice try.', 'err'); },
-      exit() { say('There is no leaving. Scroll down instead.', 'dim'); },
+      exit() { say('There is no leaving. Try ls.', 'dim'); },
     };
 
-    function run(raw) {
+    /* Bring what was just printed into view: its first line stays on screen, and the prompt under
+       it too when there is room for both. */
+    function show(node, atOnce) {
+      const pad = 22, bar = keys ? keys.offsetHeight : 0;
+      const top = node.getBoundingClientRect().top + window.scrollY - pad;
+      const end = form.getBoundingClientRect().bottom + window.scrollY + pad + bar - window.innerHeight;
+      window.scrollTo({
+        top: Math.max(0, Math.min(top, end)),
+        behavior: atOnce || lessMotion.matches ? 'instant' : 'smooth',
+      });
+    }
+    /* The address follows the place on show, so the page can be linked to with it open.
+       Nothing is stored: the address is all there is. */
+    function address(place) {
+      try {
+        history.replaceState(null, '', place ? '#' + place : location.pathname + location.search);
+      } catch (err) { /* A browser that won't: the address just stays as it was. */ }
+    }
+
+    function run(raw, atOnce) {
       const text = raw.trim().slice(0, 60);
       if (!text) return;
-      const row = el('div', 'tl cmd');
-      row.append(el('span', 'prompt', '~ $'), document.createTextNode(' ' + text));
-      add(row);
-      history.push(text);
-      at = history.length;
+      entry = el('section', 'entry printed');
+      const echo = el('p', 'cmdline');
+      echo.append(mark(), document.createTextNode(' ' + text));
+      entry.appendChild(echo);
+      if (past[past.length - 1] !== text) past.push(text);
+      at = past.length;
+      shown = '';
 
       const [first, ...rest] = text.toLowerCase().split(/\s+/);
       const name = tidy(first);
-      if (Object.prototype.hasOwnProperty.call(commands, name)) commands[name](...rest);
+      let wiped = false;
+      if (Object.prototype.hasOwnProperty.call(commands, name)) wiped = commands[name](...rest) === 'wiped';
       else {
         say('command not found: ' + first, 'err');
-        say('Type help for the list.', 'dim');
+        say('Type help, or tap a name below.', 'dim');
       }
-      out.scrollTop = out.scrollHeight;
+      if (!wiped) {
+        log.appendChild(entry);
+        show(entry, atOnce);
+      }
+      /* A command that shows no place (help, theme) leaves the address as it was. */
+      if (shown || wiped) address(shown);
+    }
+
+    /* ── The prompt ── */
+
+    /* Show what the unseen field holds, with the cursor block where its cursor is. */
+    function sync(fresh) {
+      const text = input.value;
+      const here = document.activeElement === input && input.selectionStart != null ? input.selectionStart : text.length;
+      typedA.textContent = text.slice(0, here);
+      typedB.textContent = text.slice(here);
+      typed.classList.toggle('has-text', text.length > 0);
+      cursor.classList.toggle('mid', here < text.length);
+      typed.scrollLeft = typed.scrollWidth;
+      if (!fresh) return;
+      /* A key was just pressed: the cursor shows solid for a moment before it blinks again. */
+      cursor.classList.remove('blink');
+      void cursor.offsetWidth;
+      cursor.classList.add('blink');
+    }
+    /* A tapped name is typed into the prompt, quickly, and then run. */
+    async function tap(text) {
+      if (tapping) return;
+      if (lessMotion.matches) { run(text); return; }
+      tapping = true;
+      input.value = '';
+      for (const letter of text) {
+        input.value += letter;
+        sync(true);
+        await wait(24);
+      }
+      await wait(110);
+      input.value = '';
+      sync();
+      tapping = false;
+      run(text);
     }
 
     form.addEventListener('submit', (e) => {
       e.preventDefault();
-      run(input.value);
+      if (tapping) return;
+      const text = input.value;
       input.value = '';
+      sync();
+      run(text);
+    });
+    input.addEventListener('input', () => {
+      sync(true);
+      /* Typing with the prompt out of sight brings it back. */
+      const box = form.getBoundingClientRect();
+      if (box.top < 0 || box.bottom > window.innerHeight - (keys ? keys.offsetHeight : 0)) {
+        form.scrollIntoView({ block: 'center', behavior: 'instant' });
+      }
     });
     input.addEventListener('keydown', (e) => {
-      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
-      if (!history.length) return;
-      e.preventDefault();
-      at = Math.max(0, Math.min(history.length, at + (e.key === 'ArrowUp' ? -1 : 1)));
-      input.value = history[at] || '';
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (!past.length) return;
+        e.preventDefault();
+        at = Math.max(0, Math.min(past.length, at + (e.key === 'ArrowUp' ? -1 : 1)));
+        input.value = past[at] || '';
+        sync(true);
+      } else if (e.key === 'Tab' && input.value.trim()) {
+        /* Tab finishes a name. With nothing typed, Tab moves on down the page as usual. */
+        const stem = input.value.trim().toLowerCase();
+        const match = names.find((name) => name.startsWith(stem) && name !== stem);
+        e.preventDefault();
+        if (match) { input.value = match; sync(true); }
+      } else if (e.key === 'Escape') {
+        input.value = '';
+        sync();
+      }
     });
-    $$('[data-cmd]', box).forEach((b) => b.addEventListener('click', () => run(b.dataset.cmd)));
-    /* A click on the window's empty space puts the cursor in the prompt, as a terminal would. */
-    out.addEventListener('click', (e) => {
-      if (!e.target.closest('a') && !String(window.getSelection())) input.focus({ preventScroll: true });
-    });
-  }
+    ['focus', 'blur', 'keyup', 'click', 'select'].forEach((type) => input.addEventListener(type, () => sync()));
 
-  /* ── Cards that tilt toward the pointer ─────────────────────── */
-  function tilt() {
-    $$('[data-tilt]').forEach((card) => {
-      card.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'touch') return;
-        const r = card.getBoundingClientRect();
-        const x = (e.clientX - r.left) / r.width;
-        const y = (e.clientY - r.top) / r.height;
-        card.style.setProperty('--mx', (x * 100).toFixed(1) + '%');
-        card.style.setProperty('--my', (y * 100).toFixed(1) + '%');
-        if (lessMotion.matches) return;
-        card.style.setProperty('--ry', ((x - 0.5) * 5).toFixed(2) + 'deg');
-        card.style.setProperty('--rx', ((0.5 - y) * 5).toFixed(2) + 'deg');
-      });
-      card.addEventListener('pointerleave', () => {
-        card.style.setProperty('--rx', '0deg');
-        card.style.setProperty('--ry', '0deg');
-      });
+    /* Anything on the page that names a command runs it when tapped. */
+    document.addEventListener('click', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target) return;
+      const named = target.closest('[data-cmd]');
+      if (named) {
+        e.preventDefault();
+        tap(named.dataset.cmd);
+        if (finePointer.matches) input.focus({ preventScroll: true });
+        return;
+      }
+      /* With a mouse, a click on empty screen puts the cursor in the prompt, as a terminal would.
+         Not on a phone, where it would throw the keyboard up at every touch. */
+      if (finePointer.matches && !target.closest('a, button, input, pre') && !String(window.getSelection())) {
+        input.focus({ preventScroll: true });
+      }
     });
+    /* Start typing anywhere and it goes to the prompt. */
+    document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target instanceof Element ? e.target : null;
+      if (target && target.closest('input, textarea, select, [contenteditable]')) return;
+      if (e.key.length === 1 && e.key !== ' ') input.focus({ preventScroll: true });
+    });
+
+    /* A link straight to a place, like p3rk5.com/#otto, prints it on arrival. */
+    const asked = () => {
+      let name = '';
+      try { name = tidy(decodeURIComponent(location.hash.slice(1))).toLowerCase(); } catch (err) { name = ''; }
+      return shelf.has(name) || name === 'projects' ? name : '';
+    };
+    window.addEventListener('hashchange', () => { if (asked()) run(asked()); });
+    if (asked()) run(asked(), true);
+    sync();
   }
 
   /* ── Copy button ────────────────────────────────────────────── */
   function copyButtons() {
-    $$('[data-copy]').forEach((btn) => {
+    document.addEventListener('click', async (e) => {
+      const btn = e.target instanceof Element ? e.target.closest('[data-copy]') : null;
+      if (!btn || btn.classList.contains('done')) return;
+      const source = $('code', btn.closest('.codeblock'));
+      if (!source) return;
       const label = btn.textContent;
-      btn.addEventListener('click', async () => {
-        const source = document.getElementById(btn.dataset.copy);
-        if (!source) return;
-        let said = 'Copied';
-        try {
-          await navigator.clipboard.writeText(source.textContent);
-        } catch (err) {
-          /* No clipboard access: select the text and try the older way. If that fails too,
-             the text stays selected so the visitor can copy it themselves. */
-          const range = document.createRange();
-          range.selectNodeContents(source);
-          const sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(range);
-          let ok = false;
-          try { ok = document.execCommand('copy'); } catch (err2) { ok = false; }
-          if (ok) sel.removeAllRanges();
-          else said = 'Selected';
-        }
-        btn.textContent = said;
-        btn.classList.add('done');
-        setTimeout(() => { btn.textContent = label; btn.classList.remove('done'); }, 1600);
-      });
+      let said = 'copied';
+      try {
+        await navigator.clipboard.writeText(source.textContent);
+      } catch (err) {
+        /* No clipboard access: select the text and try the older way. If that fails too,
+           the text stays selected so the visitor can copy it themselves. */
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        let ok = false;
+        try { ok = document.execCommand('copy'); } catch (err2) { ok = false; }
+        if (ok) sel.removeAllRanges();
+        else said = 'selected';
+      }
+      btn.textContent = said;
+      btn.classList.add('done');
+      setTimeout(() => { btn.textContent = label; btn.classList.remove('done'); }, 1600);
     });
-  }
-
-  /* ── Fade things in as they scroll into view ────────────────── */
-  function reveals() {
-    const items = $$('.reveal');
-    if (!('IntersectionObserver' in window) || lessMotion.matches) {
-      items.forEach((n) => n.classList.add('in'));
-      return;
-    }
-    const io = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add('in');
-        io.unobserve(entry.target);
-      });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-    items.forEach((n) => io.observe(n));
   }
 
   /* ── Go ─────────────────────────────────────────────────────── */
   backdrop.start();
   systemLight.addEventListener('change', paintTheme);
-
-  $$('[data-scramble="load"]').forEach((n) => {
-    scramble(n, 1100);
-    n.addEventListener('pointerenter', () => scramble(n, 600));
-  });
-  $$('[data-scramble="hover"]').forEach((n) => {
-    const host = n.closest('a') || n;
-    host.addEventListener('pointerenter', () => scramble(n, 450));
-    host.addEventListener('focus', () => scramble(n, 450));
-  });
-
+  decodes(document);
   terminal();
-  tilt();
   copyButtons();
-  reveals();
 })();

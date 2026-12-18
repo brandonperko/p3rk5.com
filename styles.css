@@ -1,10 +1,8 @@
-/* p3rk5 · one page, no outside files.
-   Colours live in the variables below: dark first, light second. */
+/* p3rk5 · one page, no outside files. The whole page is one terminal.
+   Colours live in the variables below: dark (Tide) first, light (Frost) second. */
 
 :root {
   --bg: #090b0f;
-  --surface: #11151c;
-  --surface-2: #171c25;
   --line: rgba(255, 255, 255, .09);
   --line-strong: rgba(255, 255, 255, .17);
   --text: #e9edf3;
@@ -12,18 +10,21 @@
   --accent: #6d9bff;
   --accent-2: #4ee1c1;
   --accent-ink: #07101f;
+  --err: #ff9086;
+  --chip: rgba(255, 255, 255, .045);
   --glow-a: rgba(74, 122, 255, .20);
   --glow-b: rgba(78, 225, 193, .10);
-  --weather: 128, 174, 255;
-  --shadow: 0 24px 60px rgba(0, 0, 0, .5);
-  --card-accent: var(--accent);
+  /* The background: the resting dots, and the two colours that move through them. */
+  --dot: rgba(255, 255, 255, .15);
+  --ripple: 109, 155, 255;
+  --ripple-2: 78, 225, 193;
   --logo-prompt: #5c6b82;
   --icon-tile-a: #171c25;
   --icon-tile-b: #090b0f;
   --icon-rim: rgba(255, 255, 255, .09);
 
-  --radius: 18px;
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  /* How tall the logo stands in the prompt. The cursor and the typed letters are sized from it. */
+  --prompt: 34px;
   --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
@@ -31,8 +32,6 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     --bg: #f4f6f9;
-    --surface: #ffffff;
-    --surface-2: #eef1f5;
     --line: rgba(12, 22, 44, .10);
     --line-strong: rgba(12, 22, 44, .20);
     --text: #10141b;
@@ -40,10 +39,13 @@
     --accent: #2c5bdc;
     --accent-2: #0a8f79;
     --accent-ink: #ffffff;
+    --err: #b93a2c;
+    --chip: rgba(12, 22, 44, .04);
     --glow-a: rgba(44, 91, 220, .13);
     --glow-b: rgba(10, 143, 121, .09);
-    --weather: 92, 122, 184;
-    --shadow: 0 22px 50px rgba(20, 32, 64, .13);
+    --dot: rgba(12, 22, 44, .14);
+    --ripple: 44, 91, 220;
+    --ripple-2: 10, 143, 121;
     --logo-prompt: #9aa3b2;
     --icon-tile-a: #ffffff;
     --icon-tile-b: #e9edf3;
@@ -53,8 +55,6 @@
 /* …or when they have flipped it to light. Keep these two blocks the same. */
 :root[data-theme="light"] {
   --bg: #f4f6f9;
-  --surface: #ffffff;
-  --surface-2: #eef1f5;
   --line: rgba(12, 22, 44, .10);
   --line-strong: rgba(12, 22, 44, .20);
   --text: #10141b;
@@ -62,10 +62,13 @@
   --accent: #2c5bdc;
   --accent-2: #0a8f79;
   --accent-ink: #ffffff;
+  --err: #b93a2c;
+  --chip: rgba(12, 22, 44, .04);
   --glow-a: rgba(44, 91, 220, .13);
   --glow-b: rgba(10, 143, 121, .09);
-  --weather: 92, 122, 184;
-  --shadow: 0 22px 50px rgba(20, 32, 64, .13);
+  --dot: rgba(12, 22, 44, .14);
+  --ripple: 44, 91, 220;
+  --ripple-2: 10, 143, 121;
   --logo-prompt: #9aa3b2;
   --icon-tile-a: #ffffff;
   --icon-tile-b: #e9edf3;
@@ -76,17 +79,13 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html {
-  scroll-behavior: smooth;
-  scroll-padding-top: 28px;
-  -webkit-text-size-adjust: 100%;
-}
+html { -webkit-text-size-adjust: 100%; }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 400 17px/1.6 var(--sans);
+  font: 400 15.5px/1.7 var(--mono);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
 }
@@ -110,19 +109,27 @@ body::before {
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  /* The weather behind the page (script.js draws it): water in dark, snow in light. Its own
-     layer, so Safari repaints it every frame. It fades toward the bottom in the drawing itself,
-     not through a CSS mask, which Safari can stop repainting. */
+  /* The background (script.js draws it): dots on water in dark, dots behind frosted glass in
+     light. Its own layer, so Safari repaints it every frame. It fades toward the bottom in the
+     drawing itself, not through a CSS mask, which Safari can stop repainting. */
   transform: translateZ(0);
 }
 
-.top, main, .site-footer { position: relative; z-index: 1; }
+.defs { position: absolute; }
+.screen { position: relative; z-index: 1; }
 
-h1, h2, h3, p, ul { margin: 0; }
+h1, h2, h3, p, ul, dl, dd, pre { margin: 0; }
 ul { padding: 0; list-style: none; }
-a { color: inherit; }
 button { font: inherit; color: inherit; }
-code, kbd, pre { font-family: var(--mono); }
+code, pre { font-family: var(--mono); font-size: 1em; }
+
+a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+a:hover { text-decoration-thickness: 2px; }
 
 :focus-visible {
   outline: 2px solid var(--accent);
@@ -151,87 +158,125 @@ code, kbd, pre { font-family: var(--mono); }
 }
 .skip:focus { top: 12px; }
 
-/* Read aloud, not shown. */
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  border: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 /* Things that only make sense when the script has loaded. */
 html:not(.js) .js-only { display: none !important; }
 
+.dim { color: var(--muted); }
+
+/* ───────── The screen ───────── */
+
+/* One column of type from the top of the window down. The footer sits at the bottom of the first
+   screenful and is pushed down as more is printed. The space under it is for the row of keys. */
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-block: 30px calc(76px + env(safe-area-inset-bottom));
+}
+
+/* An entry is one command and what it printed. */
+.entry { max-width: 76ch; }
+.entry + .entry, #shelf .entry, #log .entry { margin-top: 30px; }
+
+/* Two places printed by one command (projects) keep the same space between them. */
+.printout + .printout { margin-top: 30px; }
+
+/* The places wait here unseen until asked for. Without the script they all show, in order. */
+html.js #shelf { display: none; }
+
+.printed { animation: print .3s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes print {
+  from { opacity: 0; translate: 0 8px; }
+  to { opacity: 1; translate: 0 0; }
+}
+
 /* ───────── Logo ───────── */
 
-/* Top left, with no bar behind it: it scrolls away with the page. */
-.top { padding-top: 28px; }
-.brand { display: inline-flex; }
-/* The logo. Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
+/* Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
 .logo { display: block; width: auto; overflow: visible; }
-.logo--top { height: 34px; }
-.lg-prompt { fill: var(--logo-prompt); transition: translate .25s cubic-bezier(.2, .8, .2, 1); }
+.lg-prompt { fill: var(--logo-prompt); transition: translate .25s cubic-bezier(.2, .8, .2, 1), fill .2s; }
 .lg-ink { fill: var(--text); }
 .lg-num { fill: var(--accent); }
-.lg-cursor { fill: var(--accent-2); }
-/* Up top, the cursor blinks the whole time, as a terminal's does. On hover the prompt leans in
-   (20 is in the drawing's own units: about 3 to 4 pixels on screen). */
-.logo--top .lg-cursor { animation: blink 1.1s steps(1, end) infinite; }
-.brand:hover .lg-prompt { translate: 20px 0; }
 @keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 
-/* ───────── Hero ───────── */
-
-.hero {
-  display: grid;
-  grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
-  gap: 48px;
-  align-items: center;
-  padding-block: 60px 56px;
+/* The small logo in front of each command that has been run. It is sized and dropped so its
+   letters stand on the same line as the words after it (.24 is how far its p hangs below). */
+.cmdline { margin-bottom: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.logo--sm {
+  display: inline-block;
+  height: 1em;
+  margin-right: .25ch;
+  vertical-align: -.24em;
 }
 
-.eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 22px;
-  padding: 6px 13px 6px 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--muted);
-  font: 500 13px/1.4 var(--mono);
+/* ───────── The prompt ─────────
+   The logo, then what has been typed, then the logo's own cursor block. With nothing typed it is
+   exactly the logo. */
+.prompt {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  max-width: 100%;
+  min-height: var(--prompt);
+  margin-top: 34px;
+  cursor: text;
 }
-.pulse {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
+.prompt .logo { flex: none; height: var(--prompt); }
+/* While the prompt is being typed in, or hovered, its arrow leans in and lights up
+   (20 is in the drawing's own units: about 3 to 4 pixels on screen). */
+.prompt:hover .lg-prompt { translate: 20px 0; }
+.prompt:focus-within .lg-prompt { translate: 20px 0; fill: var(--accent-2); }
+
+.typed {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text);
+  font: 400 calc(var(--prompt) * .8)/var(--prompt) var(--mono);
+  letter-spacing: -.02em;
+  white-space: pre;
+}
+/* Lifted a touch so typed letters stand on the logo's line. */
+#typed-a, #typed-b { position: relative; top: -1px; }
+.typed.has-text #typed-a { margin-left: .4em; }
+
+/* The cursor block, in the logo's own proportions. */
+.cursor {
+  flex: none;
+  width: calc(var(--prompt) * .2336);
+  height: calc(var(--prompt) * .7164);
+  margin: 0 0 calc(var(--prompt) * .2404) calc(var(--prompt) * .0934);
   background: var(--accent-2);
-  box-shadow: 0 0 0 0 var(--accent-2);
-  animation: pulse 2.4s ease-out infinite;
 }
-@keyframes pulse {
-  0% { box-shadow: 0 0 0 0 rgba(78, 225, 193, .55); }
-  70%, 100% { box-shadow: 0 0 0 9px rgba(78, 225, 193, 0); }
+.cursor.blink { animation: blink 1.1s steps(1, end) infinite; }
+/* In the middle of what's typed it thins to a line, so it doesn't cover a letter. */
+.cursor.mid { width: 2px; margin-inline: 1px -3px; }
+
+/* The real field: over the whole line, unseen. 16px keeps iPhones from zooming in on it. */
+#cmd {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  opacity: 0;
+  font: 16px var(--mono);
+  cursor: text;
 }
 
-h1 {
-  font-size: clamp(2.2rem, 4.9vw, 3.6rem);
-  font-weight: 750;
-  line-height: 1.06;
-  letter-spacing: -.035em;
-  text-wrap: balance;
-}
-.grad {
-  font-family: var(--mono);
-  font-size: .86em;
-  font-weight: 700;
+/* ───────── What gets printed ───────── */
+
+.headline {
+  font: 700 clamp(1.7rem, 4.3vw, 3.05rem)/1.12 var(--mono);
   letter-spacing: -.045em;
+}
+.grad-line { display: block; }
+.grad {
   background: linear-gradient(92deg, var(--accent) 10%, var(--accent-2) 90%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -239,219 +284,64 @@ h1 {
 }
 .caret { color: var(--accent-2); }
 
-.btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 46px;
-  padding: 10px 18px;
-  border: 1px solid var(--line-strong);
-  border-radius: 13px;
-  background: var(--surface);
-  color: var(--text);
-  font-weight: 600;
-  font-size: 15.5px;
-  text-decoration: none;
-  transition: translate .15s, border-color .15s, box-shadow .2s, background-color .15s;
-}
-.btn svg { width: 18px; height: 18px; flex: none; }
-.btn:hover { translate: 0 -2px; border-color: var(--accent); }
-.btn:active { translate: 0 0; }
-.btn.primary {
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.primary:hover { box-shadow: 0 10px 30px -8px var(--accent); }
-
-/* ───────── The pretend terminal (always dark) ─────────
-   It is the way around the site: every place is a row in it and a button under it. */
-
-.term {
-  --t-bg: #0c0f15;
-  --t-line: rgba(255, 255, 255, .10);
-  --t-text: #dbe2ec;
-  --t-dim: #8792a3;
-  --t-blue: #7fa8ff;
-  --t-green: #4ee1c1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  border: 1px solid var(--t-line);
-  border-radius: var(--radius);
-  background: var(--t-bg);
-  color: var(--t-text);
-  box-shadow: var(--shadow);
-  font: 14.5px/1.7 var(--mono);
-  overflow: hidden;
-}
-.term-bar {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 13px 16px;
-  border-bottom: 1px solid var(--t-line);
-  background: rgba(255, 255, 255, .03);
-}
-.lights { display: flex; gap: 8px; }
-.lights i { width: 12px; height: 12px; border-radius: 50%; background: #3a4352; }
-.lights i:nth-child(1) { background: #ff6b63; }
-.lights i:nth-child(2) { background: #f6c043; }
-.lights i:nth-child(3) { background: #3fd07a; }
-.term-title { color: var(--t-dim); font-size: 13px; }
-
-.term-out {
-  height: 286px;
-  padding: 16px 20px 8px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #2b3340 transparent;
-}
-html:not(.js) .term-out { height: auto; padding-bottom: 18px; }
-.tl { white-space: pre-wrap; overflow-wrap: anywhere; }
-.tl + .tl.cmd { margin-top: 8px; }
-#term-log > .tl.cmd:first-child, #term-places + #term-log > .tl:first-child { margin-top: 8px; }
-.tl a { color: var(--t-blue); text-underline-offset: 3px; margin-right: .9em; }
-.tl a:hover { color: #fff; }
-.tl b { color: var(--t-text); font-weight: 600; }
-.tl.err { color: #ff9a94; }
-.tl.ok { color: var(--t-green); }
-/* A place and what it is, in two columns, as a long listing would print. */
-.tl.row {
-  display: grid;
-  grid-template-columns: minmax(12ch, max-content) minmax(0, 1fr);
-  column-gap: 1ch;
-}
-.tl.row a { margin-right: 0; justify-self: start; }
-.term .dim, .tl.dim { color: var(--t-dim); }
-.term .prompt { color: var(--t-green); font-weight: 600; white-space: nowrap; }
-
-.term-in {
+.counts {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 20px 14px;
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13.5px;
 }
-.term-in input {
-  flex: 1;
-  min-width: 0;
-  padding: 4px 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  color: var(--t-text);
-  caret-color: var(--t-green);
-  font: inherit;
-  /* 16px stops iPhone Safari zooming the page when the field is tapped. */
-  font-size: 16px;
-}
-.term-in input::placeholder { color: #566072; }
-.term:focus-within { border-color: rgba(127, 168, 255, .55); }
-
-/* The strip of places to tap. The last two are not places, so they sit apart and stay quiet. */
-.term-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 13px 16px 15px;
-  border-top: 1px solid var(--t-line);
-}
-.term-chips button {
-  min-height: 36px;
-  padding: 5px 12px;
-  border: 1px solid rgba(127, 168, 255, .26);
-  border-radius: 10px;
-  background: rgba(127, 168, 255, .07);
-  color: var(--t-blue);
-  font: 13px/1.5 var(--mono);
-  cursor: pointer;
-  transition: color .15s, border-color .15s, background-color .15s;
-}
-.term-chips button:hover { color: #fff; border-color: var(--t-blue); background: rgba(127, 168, 255, .16); }
-.chip-gap { flex: 1; }
-.chip-gap ~ button { border-color: var(--t-line); background: rgba(255, 255, 255, .04); color: var(--t-dim); }
-
-/* ───────── Sections ───────── */
-
-.section { padding-block: 72px; }
-
-.section.section--cards { padding-top: 12px; }
-.section.section--code { padding-top: 0; }
-
-.section-head { margin-bottom: 36px; }
-.kicker {
-  margin-bottom: 10px;
-  color: var(--accent);
-  font: 600 13px/1.4 var(--mono);
-  letter-spacing: .06em;
-  text-transform: uppercase;
-}
-h2 {
-  font-size: clamp(1.75rem, 3.6vw, 2.5rem);
-  font-weight: 720;
-  line-height: 1.12;
-  letter-spacing: -.03em;
-}
-
-/* Fade in as you scroll. Only when the script is running, so nothing is hidden without it. */
-.js .reveal { opacity: 0; translate: 0 16px; }
-.js .reveal.in {
-  opacity: 1;
-  translate: 0 0;
-  transition: opacity .6s ease, translate .6s cubic-bezier(.2, .8, .2, 1);
-}
-
-/* ───────── Project cards ───────── */
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-}
-
-.card {
-  --mx: 50%;
-  --my: 0%;
-  --rx: 0deg;
-  --ry: 0deg;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--surface);
-  transform: perspective(1000px) rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform .25s ease-out, border-color .2s, box-shadow .3s;
-  overflow: hidden;
-}
-.card--stonefold, .card--otto { --card-accent: var(--accent); }
-
-/* A light that follows the pointer. */
-.card::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(420px circle at var(--mx) var(--my), var(--card-accent), transparent 62%);
-  opacity: 0;
-  transition: opacity .3s;
-  pointer-events: none;
-}
-.card:hover { border-color: var(--line-strong); box-shadow: var(--shadow); }
-.card:hover::before { opacity: .13; }
-.card > * { position: relative; }
-
-.card-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-.app-icon {
-  width: 64px;
-  height: 64px;
+.pulse {
   flex: none;
-  border-radius: 15px;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, .28);
-  transition: rotate .5s cubic-bezier(.2, .8, .2, 1), scale .5s cubic-bezier(.2, .8, .2, 1);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent-2);
+  animation: pulse 2.4s ease-out infinite;
 }
-.card:hover .app-icon { rotate: -6deg; scale: 1.06; }
+@keyframes pulse {
+  0% { box-shadow: 0 0 0 0 rgba(var(--ripple-2), .55); }
+  70%, 100% { box-shadow: 0 0 0 9px rgba(var(--ripple-2), 0); }
+}
+
+/* A name and what it is, in two columns: the list of places, and help. */
+.row {
+  display: grid;
+  grid-template-columns: 13ch minmax(0, 1fr);
+  column-gap: 2ch;
+}
+.row a { justify-self: start; }
+.hint { margin-top: 12px; color: var(--muted); font-size: 13.5px; }
+
+.line { overflow-wrap: anywhere; }
+.line.ok { color: var(--accent-2); }
+.line.err { color: var(--err); }
+
+h2 {
+  font: 700 1.24rem/1.35 var(--mono);
+  letter-spacing: -.02em;
+}
+.lead { margin-top: 6px; }
+.body { margin-top: 10px; color: var(--muted); }
+.body code { color: var(--text); }
+
+/* An app: its icon on the left, what it is on the right. */
+.app {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  column-gap: 24px;
+}
+.app > * { grid-column: 2; }
+.app-icon {
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  width: 72px;
+  height: 72px;
+  margin-top: 4px;
+  border-radius: 17px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .28);
+}
 /* Both icons are coloured as the apps' own are: a dark square in dark mode, a light one in light
    mode, and a mark that runs from this site's blue to its green. */
 .icon-tile-a { stop-color: var(--icon-tile-a); }
@@ -464,193 +354,144 @@ h2 {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 11px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+  margin-left: 1.2ch;
   color: var(--muted);
-  font: 500 12.5px/1.4 var(--mono);
+  font: 400 13px/1.4 var(--mono);
+  letter-spacing: 0;
   white-space: nowrap;
+  vertical-align: .12em;
 }
-.status i { width: 7px; height: 7px; border-radius: 50%; background: var(--card-accent); }
+.status i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
 
-.card h3 { font-size: 1.6rem; font-weight: 720; letter-spacing: -.025em; line-height: 1.2; }
-.card-line { margin-top: 8px; font-size: 1.06rem; font-weight: 500; }
-.card-body { margin-top: 10px; color: var(--muted); }
+.facts { margin-top: 14px; }
+.facts > div {
+  display: grid;
+  grid-template-columns: 11ch minmax(0, 1fr);
+  column-gap: 2ch;
+}
+.facts dt { color: var(--muted); }
 
-.tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.tags li {
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: var(--surface-2);
+/* The lines to type to build Otto. The dollar signs are drawn, not written, so copying leaves them out. */
+.codeblock {
+  position: relative;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--chip);
+}
+.codeblock pre { overflow-x: auto; line-height: 1.75; }
+.ln::before { content: "$ "; color: var(--muted); }
+.copy {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 3px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  background: var(--bg);
   color: var(--muted);
   font: 500 12.5px/1.5 var(--mono);
-}
-
-.card-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  margin-top: auto;
-  padding-top: 24px;
-  color: var(--card-accent);
-  font-weight: 600;
-  text-decoration: none;
-}
-.card-link svg { width: 18px; height: 18px; transition: translate .2s; }
-.card-link:hover { text-decoration: underline; text-underline-offset: 4px; }
-.card-link:hover svg { translate: 3px 0; }
-.card-link--down:hover svg { translate: 0 3px; }
-
-/* ───────── Get the code ───────── */
-
-.get {
-  display: grid;
-  grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
-  gap: 28px 40px;
-  align-items: center;
-  padding: 30px;
-  border: 1px solid var(--line-strong);
-  border-radius: 22px;
-  background:
-    linear-gradient(180deg, var(--glow-a), transparent 75%),
-    var(--surface);
-}
-.get-copy, .get-code { min-width: 0; }
-.get h2 { font-size: 1.5rem; font-weight: 720; line-height: 1.25; letter-spacing: -.025em; }
-.get-copy > p { margin-top: 8px; color: var(--muted); }
-.get-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
-
-.codeblock {
-  border: 1px solid rgba(255, 255, 255, .10);
-  border-radius: 13px;
-  background: #0c0f15;
-  overflow: hidden;
-}
-.codeblock-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 40px;
-  padding: 6px 8px 6px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, .08);
-  color: #8792a3;
-  font: 500 12.5px/1.5 var(--mono);
-}
-.codeblock pre {
-  margin: 0;
-  padding: 14px 16px 16px;
-  overflow-x: auto;
-  color: #dbe2ec;
-  font-size: 13.5px;
-  line-height: 1.75;
-}
-.copy {
-  padding: 4px 11px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  border-radius: 8px;
-  background: #171c25;
-  color: #c3ccd9;
-  font: 600 12px/1.5 var(--mono);
   cursor: pointer;
   transition: color .15s, border-color .15s;
 }
-.copy:hover { color: #fff; border-color: #7fa8ff; }
-.copy.done { color: #4ee1c1; border-color: #4ee1c1; }
+.copy:hover { color: var(--text); }
+.copy.done { color: var(--accent-2); border-color: var(--accent-2); }
 
-.fine { margin-top: 14px; color: var(--muted); font-size: 14px; }
-.fine code { padding: 1px 6px; border-radius: 6px; background: var(--surface-2); font-size: .92em; }
-.fine.center { max-width: 46em; margin: 26px auto 0; text-align: center; }
-
-/* ───────── Privacy ───────── */
-
-.promises {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
+.promises { margin-top: 12px; }
 .promises li {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 22px;
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  background: var(--surface);
-  transition: border-color .2s, translate .2s;
+  display: grid;
+  grid-template-columns: 2.5ch minmax(0, 1fr);
+  margin-top: 8px;
 }
-.promises li:hover { border-color: var(--accent-2); translate: 0 -3px; }
-.promises svg {
-  width: 34px;
-  height: 34px;
-  padding: 7px;
-  border-radius: 10px;
-  background: var(--glow-b);
-  color: var(--accent-2);
-}
-.promises h3 { font-size: 1.05rem; font-weight: 680; letter-spacing: -.01em; }
-.promises p { margin-top: 4px; color: var(--muted); font-size: 15px; }
+.tick { color: var(--accent-2); }
+.promises h3 { font: inherit; font-weight: 600; }
+.promises p { color: var(--muted); }
 
-/* ───────── Footer ───────── */
-
-.site-footer { margin-top: 40px; border-top: 1px solid var(--line); }
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 22px;
-  padding-block: 26px;
+  margin-top: auto;
+  padding-top: 56px;
   color: var(--muted);
-  font-size: 14.5px;
+  font-size: 12.5px;
 }
-.foot nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-left: auto; }
-.foot a { color: var(--muted); text-decoration: none; }
-.foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
-.foot .logo { height: 22px; translate: 0 1px; }
+
+/* ───────── The keys ─────────
+   Every command as a button, along the bottom of the window. */
+.keys {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+.keys-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 9px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.keys-in::-webkit-scrollbar { display: none; }
+.keys button {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--accent);
+  font: 500 13px/1.4 var(--mono);
+  cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.keys button:hover { border-color: var(--line-strong); }
+.keys button:active { background: var(--line); }
+.keys button.quiet { color: var(--muted); }
+.keys button.quiet:hover { color: var(--text); }
+.keys-gap { flex: 1 0 8px; }
 
 /* ───────── Smaller screens ───────── */
 
-@media (max-width: 960px) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 34px; padding-block: 44px 28px; }
-  .get { grid-template-columns: minmax(0, 1fr); }
-  .promises { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
 @media (max-width: 700px) {
-  body { font-size: 16px; }
+  :root { --prompt: 28px; }
+  body { font-size: 14.5px; }
   .wrap { width: min(1120px, 100% - 36px); }
-  .cards { grid-template-columns: minmax(0, 1fr); }
-  .section { padding-block: 52px; }
-  .top { padding-top: 22px; }
-  .logo--top { height: 28px; }
-  .hero { gap: 26px; padding-block: 30px 20px; }
-  .term { font-size: 13.5px; }
-  .term-out { height: 256px; padding: 14px 16px 6px; }
-  .term-in { padding: 4px 16px 12px; }
-  .term-chips { gap: 8px; padding: 12px 14px 14px; }
-  .term-chips button { min-height: 38px; padding: 6px 12px; }
-  .chip-gap { display: none; }
-  .card { padding: 22px; }
-  .get { padding: 22px; }
-  .foot nav { margin-left: 0; width: 100%; }
-}
+  .screen { padding-top: 22px; }
+  .entry + .entry, #shelf .entry, #log .entry { margin-top: 26px; }
+  .prompt { margin-top: 28px; }
+  .row { grid-template-columns: 11.5ch minmax(0, 1fr); column-gap: 1.5ch; }
 
-@media (max-width: 460px) {
-  .promises { grid-template-columns: minmax(0, 1fr); }
-  .term { font-size: 13px; }
+  /* The icon moves up beside the app's name, and the words take the full width. */
+  .app { grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; }
+  .app > * { grid-column: 1 / -1; }
+  .app-icon { grid-column: 1; grid-row: 1; width: 46px; height: 46px; margin-top: 0; border-radius: 11px; }
+  .app-head { grid-column: 2; grid-row: 1; align-self: center; }
+  .lead { margin-top: 12px; }
+  .status { display: flex; margin-left: 0; }
+
+  .facts > div { grid-template-columns: 9.5ch minmax(0, 1fr); column-gap: 1.5ch; }
+
+  /* Long lines fold instead of running off the side, and the copy button sits under them. */
   .codeblock pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-  .get-actions .btn { flex: 1 1 100%; justify-content: center; }
+  .copy { position: static; display: block; margin: 10px 0 0 auto; }
+  /* The row of keys runs edge to edge and slides sideways; the next key peeks in to say so. */
+  .keys-in { width: 100%; padding-inline: 18px; }
+  .keys-gap { display: none; }
+  .keys button { min-height: 36px; }
+  .foot { padding-top: 44px; }
 }
 
-/* ───────── For people who ask for less motion ───────── */
+/* ───────── For anyone who asks for less motion ───────── */
 
 @media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  .pulse { animation: none; }
-  .js .reveal { opacity: 1; translate: none; }
-  .card { transform: none; }
-  .btn, .app-icon, .promises li, .lg-prompt { transition: none; }
-  .logo--top .lg-cursor { animation: none; }
-  .brand:hover .lg-prompt { translate: none; }
-  .card:hover .app-icon { rotate: none; scale: none; }
+  .printed, .pulse, .cursor.blink { animation: none; }
+  .lg-prompt { transition: none; }
+  .prompt:hover .lg-prompt, .prompt:focus-within .lg-prompt { translate: none; }
 }

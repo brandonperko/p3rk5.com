@@ -30,209 +30,167 @@
   <script src="script.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#projects">Skip to the projects</a>
+  <a class="skip" href="#places">Skip to the list of places</a>
   <canvas id="grid" aria-hidden="true"></canvas>
 
-  <!-- The p3rk5 logo, top left, with no bar behind it: it scrolls away with the page. It is drawn in
-       the page so it follows light and dark, and takes its colours from ".logo" in styles.css. -->
-  <div class="wrap top">
-    <div class="brand">
-      <svg class="logo logo--top" viewBox="8 -146.32 612.6 192.63" role="img" aria-label="p3rk5">
+  <!-- Drawn once and pointed at from the rest of the page: the logo's letters (for the small logo
+       in front of each command) and the colours of the two app icons. It takes up no room. It must
+       not be hidden with "display: none", or some browsers stop painting what points at it. -->
+  <svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <g id="logo-name">
         <path class="lg-prompt" d="M16 -92.67L84.26 -50L16 -7.33L16 -22.67L59.74 -50L16 -77.33Z"/>
         <path class="lg-ink" d="M123.6 38L123.6 -100L159.1 -100A30.5 30.5 0 0 1 189.6 -69.5L189.6 -30.5A30.5 30.5 0 0 1 159.1 0L130.1 0L130.1 -13L159.1 -13A17.5 17.5 0 0 0 176.6 -30.5L176.6 -69.5A17.5 17.5 0 0 0 159.1 -87L136.6 -87L136.6 38ZM304.1 -100L325.6 -100L325.6 -6.5L312.6 -6.5L312.6 -87L304.1 -87ZM302.1 -13L338.1 -13L338.1 0L302.1 0ZM312.6 -65.5A34.5 34.5 0 0 1 347.1 -100L350.6 -100A22.5 22.5 0 0 1 369.68 -89.42L358.66 -82.53A9.5 9.5 0 0 0 350.6 -87L347.1 -87A21.5 21.5 0 0 0 325.6 -65.5ZM406.6 -138L406.6 0L393.6 0L393.6 -138ZM400.1 -48.48L440.82 -100L457.38 -100L400.1 -27.52ZM422.09 -65.82L459.48 0L444.52 0L413.39 -54.82Z"/>
         <path class="lg-num" d="M215.6 -138L278.62 -138L252.62 -91L249.1 -91A30.5 30.5 0 0 1 279.6 -60.5L279.6 -30.5A30.5 30.5 0 0 1 249.1 0L241.1 0A28.5 28.5 0 0 1 216.42 -14.25L227.68 -20.75A15.5 15.5 0 0 0 241.1 -13L249.1 -13A17.5 17.5 0 0 0 266.6 -30.5L266.6 -60.5A17.5 17.5 0 0 0 249.1 -78L230.58 -78L256.58 -125L215.6 -125ZM543.6 -138L543.6 -125L499.6 -125L499.6 -75.93L498.08 -71.75L486.6 -71.75L486.6 -138ZM488.12 -80.11A30.5 30.5 0 0 1 511.49 -91L519.1 -91A30.5 30.5 0 0 1 549.6 -60.5L549.6 -30.5A30.5 30.5 0 0 1 519.1 0L511.1 0A28.5 28.5 0 0 1 486.42 -14.25L497.68 -20.75A15.5 15.5 0 0 0 511.1 -13L519.1 -13A17.5 17.5 0 0 0 536.6 -30.5L536.6 -60.5A17.5 17.5 0 0 0 519.1 -78L511.49 -78A17.5 17.5 0 0 0 498.08 -71.75Z"/>
-        <path class="lg-cursor" d="M567.6 -138L612.6 -138L612.6 0L567.6 0Z"/>
-      </svg>
-    </div>
-  </div>
+      </g>
+      <linearGradient id="icon-tile" x1="0" y1="0" x2="0" y2="1"><stop class="icon-tile-a" offset="0"/><stop class="icon-tile-b" offset="1"/></linearGradient>
+      <linearGradient id="sf-g" gradientUnits="userSpaceOnUse" x1="48" y1="49" x2="202" y2="203"><stop class="icon-ink-a" offset="0"/><stop class="icon-ink-b" offset="1"/></linearGradient>
+      <linearGradient id="otto-g" gradientUnits="userSpaceOnUse" x1="205" y1="205" x2="819" y2="819"><stop class="icon-ink-a" offset="0"/><stop class="icon-ink-b" offset="1"/></linearGradient>
+    </defs>
+  </svg>
 
-  <main id="main">
+  <!-- The whole page is one terminal. What is written below is a session that has already been run,
+       so it reads top to bottom where the script doesn't run. Where it does, the places in "shelf"
+       wait unseen and are printed under the prompt when their name is typed or tapped.
+       To add a place: a row in the list, a section in "shelf", a button in "keys" at the bottom,
+       and a line in PLACES in script.js. A place's name is its section's id. -->
+  <main class="screen wrap" id="screen">
 
-    <!-- ───────────── Hero ───────────── -->
-    <section class="hero wrap" id="top">
-      <div class="hero-copy">
-        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>0 cookies · 0 trackers · 0 accounts</p>
-        <h1 aria-label="Software that minds its own business.">
-          <span aria-hidden="true">Software that <span class="grad" data-scramble="load">minds its own business</span><span class="caret">.</span></span>
+    <div id="intro">
+      <section class="entry" id="top">
+        <p class="cmdline"><svg class="logo logo--sm" viewBox="8 -146.32 541.6 192.63" role="img" aria-label="p3rk5"><use href="#logo-name"/></svg> whoami</p>
+        <h1 class="headline" aria-label="Software that minds its own business.">
+          <span aria-hidden="true">Software that <span class="grad-line"><span class="grad" data-scramble="load">minds its own business</span><span class="caret">.</span></span></span>
         </h1>
-      </div>
+        <p class="counts"><span class="pulse" aria-hidden="true"></span>0 cookies · 0 trackers · 0 accounts</p>
+      </section>
 
-      <!-- The terminal is the way around the site. Each place below is a plain link too, so it still
-           works where the script doesn't. A place's name is the id of the part of the page it goes to.
-           To add one: a row here, a button in the strip under it, and a line in PLACES in script.js. -->
-      <div class="term" id="term">
-        <div class="term-bar" aria-hidden="true">
-          <span class="lights"><i></i><i></i><i></i></span>
-          <span class="term-title">p3rk5: ~</span>
+      <section class="entry">
+        <p class="cmdline"><svg class="logo logo--sm" viewBox="8 -146.32 541.6 192.63" aria-hidden="true"><use href="#logo-name"/></svg> ls</p>
+        <nav class="ls" id="places" aria-label="Places on this site">
+          <div class="row"><a href="#stonefold" data-cmd="stonefold">stonefold/</a><span class="dim">budget, planner, calendar, reminders, notes</span></div>
+          <div class="row"><a href="#otto" data-cmd="otto">otto/</a><span class="dim">Mac window layouts</span></div>
+          <div class="row"><a href="#code" data-cmd="code">code/</a><span class="dim">Otto's source</span></div>
+          <div class="row"><a href="#privacy" data-cmd="privacy">privacy/</a><span class="dim">what this site keeps</span></div>
+        </nav>
+        <p class="hint js-only">Tap a name, or type it and press return.</p>
+      </section>
+    </div>
+
+    <!-- ───────────── The places ───────────── -->
+    <div id="shelf">
+
+      <section class="entry place" id="stonefold" data-place>
+        <p class="cmdline"><svg class="logo logo--sm" viewBox="8 -146.32 541.6 192.63" aria-hidden="true"><use href="#logo-name"/></svg> stonefold</p>
+        <div class="app">
+          <svg class="app-icon" viewBox="0 0 256 256" role="img" aria-label="Stonefold's icon: eight stones in a square fold with an opening at the bottom, shading from blue to green">
+            <rect width="256" height="256" rx="58" fill="url(#icon-tile)"/>
+            <rect class="icon-rim" x="1.5" y="1.5" width="253" height="253" rx="56.5" fill="none" stroke-width="3"/>
+            <g transform="translate(3 2)" fill="url(#sf-g)">
+              <rect x="64" y="38" width="56" height="28" rx="14"/><rect x="130" y="38" width="56" height="28" rx="14"/>
+              <rect x="37" y="65" width="28" height="56" rx="14"/><rect x="37" y="131" width="28" height="56" rx="14"/>
+              <rect x="185" y="65" width="28" height="56" rx="14"/><rect x="185" y="131" width="28" height="56" rx="14"/>
+              <rect x="64" y="186" width="45" height="28" rx="14"/><rect x="141" y="186" width="45" height="28" rx="14"/>
+            </g>
+          </svg>
+          <h2 class="app-head">Stonefold <span class="status"><i aria-hidden="true"></i>In development</span></h2>
+          <p class="lead">Stonefold brings your budget, planner, calendar, reminders, and notes together.</p>
+          <p class="body">It runs on your Apple devices, works offline, and encrypts your data. No AI, ads, tracking, subscriptions, or in-app purchases. iCloud sync is optional, and your data stays in files you control, on your devices and in your own iCloud. We run no servers and never see your data.</p>
+          <dl class="facts">
+            <div><dt>runs on</dt><dd>iPhone · iPad · Mac</dd></div>
+            <div><dt>site</dt><dd><a href="https://stonefoldapp.com" rel="noopener noreferrer">stonefoldapp.com</a> ↗</dd></div>
+          </dl>
         </div>
-        <div class="term-out" id="term-out">
-          <nav id="term-places" aria-label="Places on this site">
-            <div class="tl cmd"><span class="prompt">~ $</span> ls</div>
-            <div class="tl row"><a href="#projects">projects/</a><span class="dim">both apps, side by side</span></div>
-            <div class="tl row"><a href="#stonefold">stonefold/</a><span class="dim">budget and planner</span></div>
-            <div class="tl row"><a href="#otto">otto/</a><span class="dim">Mac window layouts</span></div>
-            <div class="tl row"><a href="#code">code/</a><span class="dim">get Otto's source</span></div>
-            <div class="tl row"><a href="#privacy">privacy/</a><span class="dim">what this site keeps</span></div>
-          </nav>
-          <div id="term-log" role="log" aria-live="polite" aria-label="Terminal output">
-            <div class="tl dim js-only">Type a name and press Return, or tap one below.</div>
-          </div>
+      </section>
+
+      <section class="entry place" id="otto" data-place>
+        <p class="cmdline"><svg class="logo logo--sm" viewBox="8 -146.32 541.6 192.63" aria-hidden="true"><use href="#logo-name"/></svg> otto</p>
+        <div class="app">
+          <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: the letters O, t, t, O, two by two, shading from blue to green">
+            <rect width="1024" height="1024" rx="232" fill="url(#icon-tile)"/>
+            <rect class="icon-rim" x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke-width="12"/>
+            <!-- The shapes and colours are the app's own: Resources/Otto.icon in Otto's repo. -->
+            <g fill="url(#otto-g)">
+              <path fill-rule="evenodd" d="M263.2,213.0 H434.8 A50.2,50.2 0 0 1 485.0,263.2 V434.8 A50.2,50.2 0 0 1 434.8,485.0 H263.2 A50.2,50.2 0 0 1 213.0,434.8 V263.2 A50.2,50.2 0 0 1 263.2,213.0 Z M430.6,349.0 A81.6,81.6 0 1 0 267.4,349.0 A81.6,81.6 0 1 0 430.6,349.0 Z"/>
+              <path d="M630.1,213.0 L690.0,213.0 L690.0,398.2 A26.9,26.9 0 0 0 716.9,425.2 L731.8,425.2 L731.8,485.0 L716.9,485.0 A86.8,86.8 0 0 1 630.1,398.2 Z"/>
+              <path d="M564.8,267.4 H782.4 V327.2 H564.8 Z"/>
+              <path d="M304.1,539.0 L364.0,539.0 L364.0,724.2 A26.9,26.9 0 0 0 390.9,751.2 L405.8,751.2 L405.8,811.0 L390.9,811.0 A86.8,86.8 0 0 1 304.1,724.2 Z"/>
+              <path d="M238.8,593.4 H456.4 V653.2 H238.8 Z"/>
+              <path fill-rule="evenodd" d="M589.2,539.0 H760.8 A50.2,50.2 0 0 1 811.0,589.2 V760.8 A50.2,50.2 0 0 1 760.8,811.0 H589.2 A50.2,50.2 0 0 1 539.0,760.8 V589.2 A50.2,50.2 0 0 1 589.2,539.0 Z M756.6,675.0 A81.6,81.6 0 1 0 593.4,675.0 A81.6,81.6 0 1 0 756.6,675.0 Z"/>
+            </g>
+          </svg>
+          <h2 class="app-head">Otto <span class="status"><i aria-hidden="true"></i>Source code</span></h2>
+          <p class="lead">One small menu bar app for the Mac that does the work of four.</p>
+          <p class="body">It saves window layouts, snaps windows into place, grabs text off the screen and keeps a short clipboard history. Nothing it sees leaves the Mac.</p>
+          <dl class="facts">
+            <div><dt>runs on</dt><dd>Mac</dd></div>
+            <div><dt>made with</dt><dd>Swift · No dependencies</dd></div>
+            <div><dt>source</dt><dd><a href="#code" data-cmd="code">Get the code</a> ↓</dd></div>
+          </dl>
         </div>
-        <form class="term-in js-only" id="term-form" autocomplete="off">
-          <label class="prompt" for="term-input">~ $</label>
-          <input id="term-input" type="text" maxlength="60" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type a place or a command, then press Return" placeholder="help">
-        </form>
-        <div class="term-chips js-only" role="group" aria-label="Places to go">
-          <button type="button" data-cmd="projects">projects</button>
-          <button type="button" data-cmd="stonefold">stonefold</button>
-          <button type="button" data-cmd="otto">otto</button>
-          <button type="button" data-cmd="code">code</button>
-          <button type="button" data-cmd="privacy">privacy</button>
-          <span class="chip-gap" aria-hidden="true"></span>
-          <button type="button" data-cmd="theme">theme</button>
-          <button type="button" data-cmd="help">help</button>
+      </section>
+
+      <section class="entry place" id="code" data-place>
+        <p class="cmdline"><svg class="logo logo--sm" viewBox="8 -146.32 541.6 192.63" aria-hidden="true"><use href="#logo-name"/></svg> code</p>
+        <h2>Get the code</h2>
+        <p class="body">Otto is written in Swift and uses only what's built into macOS. It needs macOS 27.3 or later and Xcode's command line tools.</p>
+        <div class="codeblock">
+          <pre><code><span class="ln">git clone https://github.com/brandonperko/otto.git</span>
+<span class="ln">cd otto</span>
+<span class="ln">swift build -c release</span></code></pre>
+          <button type="button" class="copy js-only" data-copy>copy</button>
         </div>
-      </div>
-    </section>
+        <p class="body">Then <code>scripts/install.sh</code> turns the build into an app. Put your own signing identity in it first.</p>
+        <dl class="facts">
+          <div><dt>download</dt><dd><a href="https://github.com/brandonperko/otto/archive/refs/heads/main.zip" rel="noopener noreferrer">Download ZIP</a> ↓</dd></div>
+          <div><dt>source</dt><dd><a href="https://github.com/brandonperko/otto" rel="noopener noreferrer">View on GitHub</a> ↗</dd></div>
+        </dl>
+      </section>
 
-    <!-- ───────────── Projects ─────────────
-         To add a project: copy one whole <article class="card …"> block, change the words and the link. -->
-    <section class="wrap section section--cards" id="projects">
-      <h2 class="sr-only">Projects</h2>
+      <section class="entry place" id="privacy" data-place>
+        <p class="cmdline"><svg class="logo logo--sm" viewBox="8 -146.32 541.6 192.63" aria-hidden="true"><use href="#logo-name"/></svg> privacy</p>
+        <h2>This site minds its own business too</h2>
+        <ul class="promises">
+          <li><span class="tick" aria-hidden="true">✓</span><div><h3>No cookies</h3><p>None set, so there's no banner to click through.</p></div></li>
+          <li><span class="tick" aria-hidden="true">✓</span><div><h3>No analytics, no trackers</h3><p>Nothing here counts you, follows you or builds a profile.</p></div></li>
+          <li><span class="tick" aria-hidden="true">✓</span><div><h3>Nothing kept in your browser</h3><p>Even the light and dark switch forgets when you leave.</p></div></li>
+          <li><span class="tick" aria-hidden="true">✓</span><div><h3>Nothing from anyone else</h3><p>No outside fonts, scripts or embeds. Every file comes from this site, and the page is set to refuse any others.</p></div></li>
+        </ul>
+        <p class="body">Like any website, the server that sends these files sees your request. The page itself asks for nothing more. View the source and check.</p>
+      </section>
 
-      <div class="cards">
+    </div>
 
-        <article class="card card--stonefold reveal" id="stonefold" data-tilt>
-          <div class="card-top">
-            <svg class="app-icon" viewBox="0 0 256 256" role="img" aria-label="Stonefold's icon: eight stones in a square fold with an opening at the bottom, shading from blue to green">
-              <defs>
-                <linearGradient id="sf-bg" x1="0" y1="0" x2="0" y2="1"><stop class="icon-tile-a" offset="0"/><stop class="icon-tile-b" offset="1"/></linearGradient>
-                <linearGradient id="sf-g" gradientUnits="userSpaceOnUse" x1="48" y1="49" x2="202" y2="203"><stop class="icon-ink-a" offset="0"/><stop class="icon-ink-b" offset="1"/></linearGradient>
-              </defs>
-              <rect width="256" height="256" rx="58" fill="url(#sf-bg)"/>
-              <rect class="icon-rim" x="1.5" y="1.5" width="253" height="253" rx="56.5" fill="none" stroke-width="3"/>
-              <g transform="translate(3 2)" fill="url(#sf-g)">
-                <rect x="64" y="38" width="56" height="28" rx="14"/><rect x="130" y="38" width="56" height="28" rx="14"/>
-                <rect x="37" y="65" width="28" height="56" rx="14"/><rect x="37" y="131" width="28" height="56" rx="14"/>
-                <rect x="185" y="65" width="28" height="56" rx="14"/><rect x="185" y="131" width="28" height="56" rx="14"/>
-                <rect x="64" y="186" width="45" height="28" rx="14"/><rect x="141" y="186" width="45" height="28" rx="14"/>
-              </g>
-            </svg>
-            <span class="status"><i aria-hidden="true"></i>In development</span>
-          </div>
-          <h3>Stonefold</h3>
-          <p class="card-line">Stonefold brings your budget, planner, calendar, reminders, and notes together.</p>
-          <p class="card-body">It runs on your Apple devices, works offline, and encrypts your data. No AI, ads, tracking, subscriptions, or in-app purchases. iCloud sync is optional, and your data stays in files you control, on your devices and in your own iCloud. We run no servers and never see your data.</p>
-          <ul class="tags" aria-label="Runs on">
-            <li>iPhone</li><li>iPad</li><li>Mac</li>
-          </ul>
-          <a class="card-link" href="https://stonefoldapp.com" rel="noopener noreferrer">
-            Visit stonefoldapp.com
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8m0 0H9.5M16 8v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </a>
-        </article>
+    <!-- What gets printed while the page is in use. -->
+    <div id="log" role="log" aria-live="polite" aria-label="Terminal output"></div>
 
-        <article class="card card--otto reveal" id="otto" data-tilt>
-          <div class="card-top">
-            <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: the letters O, t, t, O, two by two, shading from blue to green">
-              <defs>
-                <linearGradient id="otto-bg" x1="0" y1="0" x2="0" y2="1"><stop class="icon-tile-a" offset="0"/><stop class="icon-tile-b" offset="1"/></linearGradient>
-                <linearGradient id="otto-g" gradientUnits="userSpaceOnUse" x1="205" y1="205" x2="819" y2="819"><stop class="icon-ink-a" offset="0"/><stop class="icon-ink-b" offset="1"/></linearGradient>
-              </defs>
-              <rect width="1024" height="1024" rx="232" fill="url(#otto-bg)"/>
-              <rect class="icon-rim" x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke-width="12"/>
-              <!-- The shapes and colours are the app's own: Resources/Otto.icon in Otto's repo. -->
-              <g fill="url(#otto-g)">
-                <path fill-rule="evenodd" d="M263.2,213.0 H434.8 A50.2,50.2 0 0 1 485.0,263.2 V434.8 A50.2,50.2 0 0 1 434.8,485.0 H263.2 A50.2,50.2 0 0 1 213.0,434.8 V263.2 A50.2,50.2 0 0 1 263.2,213.0 Z M430.6,349.0 A81.6,81.6 0 1 0 267.4,349.0 A81.6,81.6 0 1 0 430.6,349.0 Z"/>
-                <path d="M630.1,213.0 L690.0,213.0 L690.0,398.2 A26.9,26.9 0 0 0 716.9,425.2 L731.8,425.2 L731.8,485.0 L716.9,485.0 A86.8,86.8 0 0 1 630.1,398.2 Z"/>
-                <path d="M564.8,267.4 H782.4 V327.2 H564.8 Z"/>
-                <path d="M304.1,539.0 L364.0,539.0 L364.0,724.2 A26.9,26.9 0 0 0 390.9,751.2 L405.8,751.2 L405.8,811.0 L390.9,811.0 A86.8,86.8 0 0 1 304.1,724.2 Z"/>
-                <path d="M238.8,593.4 H456.4 V653.2 H238.8 Z"/>
-                <path fill-rule="evenodd" d="M589.2,539.0 H760.8 A50.2,50.2 0 0 1 811.0,589.2 V760.8 A50.2,50.2 0 0 1 760.8,811.0 H589.2 A50.2,50.2 0 0 1 539.0,760.8 V589.2 A50.2,50.2 0 0 1 589.2,539.0 Z M756.6,675.0 A81.6,81.6 0 1 0 593.4,675.0 A81.6,81.6 0 1 0 756.6,675.0 Z"/>
-              </g>
-            </svg>
-            <span class="status"><i aria-hidden="true"></i>Source code</span>
-          </div>
-          <h3>Otto</h3>
-          <p class="card-line">One small menu bar app for the Mac that does the work of four.</p>
-          <p class="card-body">It saves window layouts, snaps windows into place, grabs text off the screen and keeps a short clipboard history. Nothing it sees leaves the Mac.</p>
-          <ul class="tags" aria-label="Details">
-            <li>Mac</li><li>Swift</li><li>No dependencies</li>
-          </ul>
-          <a class="card-link card-link--down" href="#code">
-            Get the code
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m0 0-5-5m5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </a>
-        </article>
+    <!-- The prompt is the logo. Its cursor is the block that blinks after whatever has been typed.
+         The real text field lies unseen over the whole line, so a click or tap anywhere on it types. -->
+    <form class="prompt js-only" id="prompt" autocomplete="off">
+      <svg class="logo" viewBox="8 -146.32 541.6 192.63" role="img" aria-label="p3rk5">
+        <path class="lg-prompt" d="M16 -92.67L84.26 -50L16 -7.33L16 -22.67L59.74 -50L16 -77.33Z"/>
+        <path class="lg-ink" d="M123.6 38L123.6 -100L159.1 -100A30.5 30.5 0 0 1 189.6 -69.5L189.6 -30.5A30.5 30.5 0 0 1 159.1 0L130.1 0L130.1 -13L159.1 -13A17.5 17.5 0 0 0 176.6 -30.5L176.6 -69.5A17.5 17.5 0 0 0 159.1 -87L136.6 -87L136.6 38ZM304.1 -100L325.6 -100L325.6 -6.5L312.6 -6.5L312.6 -87L304.1 -87ZM302.1 -13L338.1 -13L338.1 0L302.1 0ZM312.6 -65.5A34.5 34.5 0 0 1 347.1 -100L350.6 -100A22.5 22.5 0 0 1 369.68 -89.42L358.66 -82.53A9.5 9.5 0 0 0 350.6 -87L347.1 -87A21.5 21.5 0 0 0 325.6 -65.5ZM406.6 -138L406.6 0L393.6 0L393.6 -138ZM400.1 -48.48L440.82 -100L457.38 -100L400.1 -27.52ZM422.09 -65.82L459.48 0L444.52 0L413.39 -54.82Z"/>
+        <path class="lg-num" d="M215.6 -138L278.62 -138L252.62 -91L249.1 -91A30.5 30.5 0 0 1 279.6 -60.5L279.6 -30.5A30.5 30.5 0 0 1 249.1 0L241.1 0A28.5 28.5 0 0 1 216.42 -14.25L227.68 -20.75A15.5 15.5 0 0 0 241.1 -13L249.1 -13A17.5 17.5 0 0 0 266.6 -30.5L266.6 -60.5A17.5 17.5 0 0 0 249.1 -78L230.58 -78L256.58 -125L215.6 -125ZM543.6 -138L543.6 -125L499.6 -125L499.6 -75.93L498.08 -71.75L486.6 -71.75L486.6 -138ZM488.12 -80.11A30.5 30.5 0 0 1 511.49 -91L519.1 -91A30.5 30.5 0 0 1 549.6 -60.5L549.6 -30.5A30.5 30.5 0 0 1 519.1 0L511.1 0A28.5 28.5 0 0 1 486.42 -14.25L497.68 -20.75A15.5 15.5 0 0 0 511.1 -13L519.1 -13A17.5 17.5 0 0 0 536.6 -30.5L536.6 -60.5A17.5 17.5 0 0 0 519.1 -78L511.49 -78A17.5 17.5 0 0 0 498.08 -71.75Z"/>
+      </svg>
+      <span class="typed" aria-hidden="true"><span id="typed-a"></span><span class="cursor blink" id="cursor"></span><span id="typed-b"></span></span>
+      <input id="cmd" type="text" maxlength="60" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Type a place or a command, then press Return">
+    </form>
 
-      </div>
-    </section>
-
-    <!-- ───────────── Otto's code ───────────── -->
-    <section class="wrap section section--code" id="code">
-      <div class="get reveal">
-        <div class="get-copy">
-          <h2>Get the code</h2>
-          <p>Otto is written in Swift and uses only what's built into macOS. It needs macOS 27.3 or later and Xcode's command line tools.</p>
-          <div class="get-actions">
-            <a class="btn primary" href="https://github.com/brandonperko/otto/archive/refs/heads/main.zip" rel="noopener noreferrer">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Download ZIP
-            </a>
-            <a class="btn" href="https://github.com/brandonperko/otto" rel="noopener noreferrer">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 8-4 4 4 4m7-8 4 4-4 4M13.5 5.5l-3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              View on GitHub
-            </a>
-          </div>
-        </div>
-        <div class="get-code">
-          <div class="codeblock">
-            <div class="codeblock-bar">
-              <span>Or with git</span>
-              <button type="button" class="copy js-only" data-copy="clone-cmd">Copy</button>
-            </div>
-            <pre><code id="clone-cmd">git clone https://github.com/brandonperko/otto.git
-cd otto
-swift build -c release</code></pre>
-          </div>
-          <p class="fine">Then <code>scripts/install.sh</code> turns the build into an app. Put your own signing identity in it first.</p>
-        </div>
-      </div>
-    </section>
-
-    <!-- ───────────── Privacy ───────────── -->
-    <section class="wrap section" id="privacy">
-      <header class="section-head reveal">
-        <p class="kicker">This site</p>
-        <h2>It minds its own business too</h2>
-      </header>
-      <ul class="promises reveal">
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No cookies</h3><p>None set, so there's no banner to click through.</p></div></li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No analytics, no trackers</h3><p>Nothing here counts you, follows you or builds a profile.</p></div></li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing kept in your browser</h3><p>Even the light and dark switch forgets when you leave.</p></div></li>
-        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing from anyone else</h3><p>No outside fonts, scripts or embeds. Every file comes from this site, and the page is set to refuse any others.</p></div></li>
-      </ul>
-      <p class="fine center reveal">Like any website, the server that sends these files sees your request. The page itself asks for nothing more. View the source and check.</p>
-    </section>
-
+    <footer class="foot">© 2026 · No cookies. No tracking.</footer>
   </main>
 
-  <footer class="site-footer">
-    <div class="wrap foot">
-      <svg class="logo" viewBox="8 -146.32 612.6 192.63" role="img" aria-label="p3rk5">
-        <path class="lg-prompt" d="M16 -92.67L84.26 -50L16 -7.33L16 -22.67L59.74 -50L16 -77.33Z"/>
-        <path class="lg-ink" d="M123.6 38L123.6 -100L159.1 -100A30.5 30.5 0 0 1 189.6 -69.5L189.6 -30.5A30.5 30.5 0 0 1 159.1 0L130.1 0L130.1 -13L159.1 -13A17.5 17.5 0 0 0 176.6 -30.5L176.6 -69.5A17.5 17.5 0 0 0 159.1 -87L136.6 -87L136.6 38ZM304.1 -100L325.6 -100L325.6 -6.5L312.6 -6.5L312.6 -87L304.1 -87ZM302.1 -13L338.1 -13L338.1 0L302.1 0ZM312.6 -65.5A34.5 34.5 0 0 1 347.1 -100L350.6 -100A22.5 22.5 0 0 1 369.68 -89.42L358.66 -82.53A9.5 9.5 0 0 0 350.6 -87L347.1 -87A21.5 21.5 0 0 0 325.6 -65.5ZM406.6 -138L406.6 0L393.6 0L393.6 -138ZM400.1 -48.48L440.82 -100L457.38 -100L400.1 -27.52ZM422.09 -65.82L459.48 0L444.52 0L413.39 -54.82Z"/>
-        <path class="lg-num" d="M215.6 -138L278.62 -138L252.62 -91L249.1 -91A30.5 30.5 0 0 1 279.6 -60.5L279.6 -30.5A30.5 30.5 0 0 1 249.1 0L241.1 0A28.5 28.5 0 0 1 216.42 -14.25L227.68 -20.75A15.5 15.5 0 0 0 241.1 -13L249.1 -13A17.5 17.5 0 0 0 266.6 -30.5L266.6 -60.5A17.5 17.5 0 0 0 249.1 -78L230.58 -78L256.58 -125L215.6 -125ZM543.6 -138L543.6 -125L499.6 -125L499.6 -75.93L498.08 -71.75L486.6 -71.75L486.6 -138ZM488.12 -80.11A30.5 30.5 0 0 1 511.49 -91L519.1 -91A30.5 30.5 0 0 1 549.6 -60.5L549.6 -30.5A30.5 30.5 0 0 1 519.1 0L511.1 0A28.5 28.5 0 0 1 486.42 -14.25L497.68 -20.75A15.5 15.5 0 0 0 511.1 -13L519.1 -13A17.5 17.5 0 0 0 536.6 -30.5L536.6 -60.5A17.5 17.5 0 0 0 519.1 -78L511.49 -78A17.5 17.5 0 0 0 498.08 -71.75Z"/>
-        <path class="lg-cursor" d="M567.6 -138L612.6 -138L612.6 0L567.6 0Z"/>
-      </svg>
-      <span class="foot-note">© 2026 · No cookies. No tracking.</span>
-      <nav aria-label="Footer">
-        <a href="#projects">Projects</a>
-        <a href="#code">Otto's code</a>
-        <a href="#privacy">Privacy</a>
-        <a href="https://github.com/brandonperko/otto" rel="noopener noreferrer">GitHub</a>
-      </nav>
+  <!-- Every command as a button, for a phone or a hand that would sooner tap. -->
+  <div class="keys js-only">
+    <div class="wrap keys-in" role="group" aria-label="Commands">
+      <button type="button" data-cmd="stonefold">stonefold</button>
+      <button type="button" data-cmd="otto">otto</button>
+      <button type="button" data-cmd="code">code</button>
+      <button type="button" data-cmd="privacy">privacy</button>
+      <span class="keys-gap" aria-hidden="true"></span>
+      <button type="button" class="quiet" data-cmd="theme">theme</button>
+      <button type="button" class="quiet" data-cmd="help">help</button>
+      <button type="button" class="quiet" data-cmd="clear">clear</button>
     </div>
-  </footer>
+  </div>
 </body>
 </html>

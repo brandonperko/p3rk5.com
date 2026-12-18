@@ -3,6 +3,7 @@
 The source of [p3rk5.com](https://p3rk5.com): one page, no build step.
 
 - `index.html`, `styles.css` and `script.js` are the whole page. The logo is drawn inside `index.html` and takes its colours from `styles.css`.
+- The page is one terminal. Each place (`stonefold`, `otto`, `code`, `privacy`) is a section in `index.html` that is printed under the prompt when its name is typed or tapped. With scripts off, every section shows, in order. To add a place, follow the note at the top of `<main>` in `index.html`.
 - `favicon.svg`, `favicon-32.png` and `apple-touch-icon.png` are the site's icon. `og.png` is the picture shown when the address is shared.
 - `CNAME` tells GitHub Pages the site's address. `.nojekyll` tells it to serve the files as they are.
 
