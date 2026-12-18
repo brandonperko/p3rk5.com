@@ -19,6 +19,7 @@
   --dot-hot: 109, 155, 255;
   --shadow: 0 24px 60px rgba(0, 0, 0, .5);
   --card-accent: var(--accent);
+  --logo-prompt: #5c6b82;
 
   --radius: 18px;
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -44,6 +45,7 @@
     --dot: rgba(12, 22, 44, .14);
     --dot-hot: 44, 91, 220;
     --shadow: 0 22px 50px rgba(20, 32, 64, .13);
+    --logo-prompt: #9aa3b2;
   }
 }
 /* …or when they have flipped it to light. Keep these two blocks the same. */
@@ -64,6 +66,7 @@
   --dot: rgba(12, 22, 44, .14);
   --dot-hot: 44, 91, 220;
   --shadow: 0 22px 50px rgba(20, 32, 64, .13);
+  --logo-prompt: #9aa3b2;
 }
 
 /* ───────── Base ───────── */
@@ -166,18 +169,24 @@ html:not(.js) .js-only { display: none !important; }
 }
 
 .brand {
+  flex: none;
   display: inline-flex;
   align-items: center;
   text-decoration: none;
   margin-right: auto;
 }
-.brand-text {
-  font: 700 20px/1 var(--mono);
-  letter-spacing: -.02em;
-  padding: 8px 2px;
-}
-.brand-text::before { content: ">"; color: var(--accent); margin-right: .35em; }
-.brand-logo { display: block; height: 28px; width: auto; }
+/* The logo. Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
+.logo { display: block; height: 34px; width: auto; overflow: visible; translate: 0 2px; }
+.logo--small { height: 22px; translate: 0 1px; }
+.lg-prompt { fill: var(--logo-prompt); transition: translate .25s cubic-bezier(.2, .8, .2, 1); }
+.lg-ink { fill: var(--text); }
+.lg-num { fill: var(--accent); }
+.lg-cursor { fill: var(--accent-2); }
+/* On hover the prompt leans in and the cursor blinks, as a terminal's would. */
+/* (the 20px is in the drawing's own units: about 3 to 4 on screen) */
+.brand:hover .lg-prompt, .brand:focus-visible .lg-prompt { translate: 20px 0; }
+.brand:hover .lg-cursor, .brand:focus-visible .lg-cursor { animation: blink 1s steps(1, end) infinite; }
+@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
 
 .nav { display: flex; gap: 4px; }
 .nav a {
@@ -191,6 +200,7 @@ html:not(.js) .js-only { display: none !important; }
 .nav a:hover { color: var(--text); background: var(--surface-2); }
 
 .icon-btn {
+  flex: none;
   display: grid;
   place-items: center;
   width: 38px;
@@ -796,7 +806,6 @@ h2 {
   color: var(--muted);
   font-size: 14.5px;
 }
-.foot-brand { font: 700 16px/1 var(--mono); color: var(--text); }
 .foot nav { display: flex; gap: 18px; margin-left: auto; }
 .foot a { color: var(--muted); text-decoration: none; }
 .foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
@@ -817,13 +826,24 @@ h2 {
   .section { padding-block: 52px; }
   .hero { padding-block: 44px 40px; }
   .bar { gap: 8px; }
-  .nav a { padding: 8px 9px; font-size: 14.5px; }
+  .nav { gap: 2px; }
+  .nav a { padding: 8px 7px; font-size: 14.5px; }
+  .logo { height: 28px; }
+  .logo--small { height: 22px; }
   .card { padding: 22px; }
   .demo { padding: 12px; }
   .get { padding: 22px; }
   .desk { aspect-ratio: 4 / 3; }
   .cta .btn { flex: 1 1 auto; justify-content: center; }
   .foot nav { margin-left: 0; width: 100%; }
+}
+
+/* Very narrow phones: keep the header on one line. */
+@media (max-width: 380px) {
+  .nav a { padding: 8px 5px; font-size: 14px; }
+}
+@media (max-width: 350px) {
+  .nav a[href="#privacy"] { display: none; }
 }
 
 @media (max-width: 460px) {
@@ -840,6 +860,8 @@ h2 {
   .pulse { animation: none; }
   .js .reveal { opacity: 1; translate: none; }
   .card { transform: none; }
-  .win, .btn, .app-icon, .icon-btn, .promises li { transition: none; }
+  .win, .btn, .app-icon, .icon-btn, .promises li, .lg-prompt { transition: none; }
+  .brand:hover .lg-cursor, .brand:focus-visible .lg-cursor { animation: none; }
+  .brand:hover .lg-prompt, .brand:focus-visible .lg-prompt { translate: none; }
   .card:hover .app-icon { rotate: none; scale: none; }
 }
