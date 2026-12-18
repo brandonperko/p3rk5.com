@@ -137,14 +137,25 @@
     requestAnimationFrame(step);
   }
 
-  /* ── The pretend terminal ───────────────────────────────────── */
-  function terminal() {
-    const box = $('#term'), out = $('#term-out'), form = $('#term-form'), input = $('#term-input');
-    if (!box || !form) return;
+  /* ── The pretend terminal ───────────────────────────────────────
+     It is the site's way around. A place's name is its section's id, so "otto" scrolls to #otto.
+     To add a place: a line here, a row and a button in index.html, and a command below. */
+  const PLACES = [
+    ['projects', 'both apps, side by side'],
+    ['stonefold', 'budget and planner'],
+    ['otto', 'Mac window layouts'],
+    ['code', 'get Otto\'s source'],
+    ['privacy', 'what this site keeps'],
+  ];
+
+  function terminal(toyOtto) {
+    const box = $('#term'), out = $('#term-out'), log = $('#term-log'), places = $('#term-places'),
+      form = $('#term-form'), input = $('#term-input');
+    if (!box || !form || !log) return;
     const history = [];
     let at = 0;
 
-    const add = (node) => { out.appendChild(node); return node; };
+    const add = (node) => { log.appendChild(node); return node; };
     const el = (tag, cls, text) => {
       const n = document.createElement(tag);
       if (cls) n.className = cls;
@@ -153,7 +164,7 @@
     };
     const say = (text, cls) => add(el('div', 'tl' + (cls ? ' ' + cls : ''), text));
     function sayLink(label, href, note) {
-      const row = el('div', 'tl');
+      const row = el('div', 'tl row');
       const a = el('a', '', label);
       a.href = href;
       if (/^https:/.test(href)) a.rel = 'noopener noreferrer';
@@ -164,45 +175,72 @@
       const target = document.getElementById(id);
       if (target) target.scrollIntoView({ behavior: lessMotion.matches ? 'auto' : 'smooth', block: 'start' });
     };
-    const list = () => {
-      sayLink('stonefold/', '#stonefold', 'budget and planner');
-      sayLink('otto/', '#otto', 'window layouts for the Mac');
-    };
+    const list = () => PLACES.forEach(([name, note]) => sayLink(name + '/', '#' + name, note));
+    const tidy = (name) => (name || '').replace(/^\.?\//, '').replace(/\/$/, '');
 
     const commands = {
       help() {
-        say('ls               the projects');
-        say('open <name>      go to one: stonefold or otto');
+        say('ls               every place on this site');
+        say('projects         both apps, side by side');
+        say('stonefold        Stonefold, up close');
+        say('otto             Otto, up close');
         say('code             where to get Otto\'s code');
+        say('privacy          what this site keeps');
         say('whoami           what this site knows about you');
         say('theme            flip light and dark');
         say('clear            wipe this window');
       },
       ls: list,
-      projects: list,
-      open(name) {
-        if (name === 'otto') { say('Scrolling to Otto.', 'ok'); goTo('otto'); }
-        else if (name === 'stonefold') {
-          say('Scrolling to Stonefold. Its own site:', 'ok');
-          sayLink('stonefoldapp.com', 'https://stonefoldapp.com', 'opens Stonefold\'s site');
-          goTo('stonefold');
-        } else say('open what? Try: open otto', 'err');
+      projects() {
+        sayLink('stonefold/', '#stonefold', 'budget and planner');
+        sayLink('otto/', '#otto', 'Mac window layouts');
+        say('Scrolling to both.', 'ok');
+        goTo('projects');
       },
-      cd(name) { commands.open((name || '').replace(/\/$/, '')); },
-      otto() { commands.open('otto'); },
-      stonefold() { commands.open('stonefold'); },
+      stonefold() {
+        say('A household budget with a calendar, reminders and notes built in.');
+        sayLink('stonefoldapp.com', 'https://stonefoldapp.com', 'its own site');
+        say('Scrolling to it. There is a toy version to try.', 'ok');
+        goTo('stonefold');
+      },
+      /* "otto" goes to Otto. "otto snap left" and "otto desk" work the toy desktop, as the real one's would. */
+      otto(verb, side) {
+        const did = toyOtto && verb ? toyOtto(verb, side) : '';
+        if (did) {
+          say(did + ' On the toy desktop, below.', 'ok');
+          return goTo('demo');
+        }
+        if (verb) say('The toy knows: otto snap left, right, up or down, and otto desk, write or thirds.', 'dim');
+        else say('One small menu bar app for the Mac that does the work of four.');
+        say('Scrolling to it. There is a toy version to try.', 'ok');
+        goTo('otto');
+      },
       code() {
         say('git clone https://github.com/brandonperko/otto.git');
         say('Scrolling to the download.', 'ok');
         goTo('code');
       },
       git() { commands.code(); },
+      privacy() {
+        say('No cookies. No analytics. Nothing kept in your browser.');
+        say('Scrolling to the rest.', 'ok');
+        goTo('privacy');
+      },
+      open(name) {
+        const place = tidy(name);
+        if (PLACES.some(([known]) => known === place)) commands[place]();
+        else say('open what? Try: open otto', 'err');
+      },
+      cd(name) { commands.open(name); },
       whoami() {
         say('visitor');
         say('No cookies and no analytics here, so that is all this site knows.', 'dim');
       },
       theme() { say('theme: ' + toggleTheme(), 'ok'); },
-      clear() { out.textContent = ''; },
+      clear() {
+        log.textContent = '';
+        if (places) places.hidden = true;
+      },
       sudo() { say('Nice try.', 'err'); },
       exit() { say('There is no leaving. Scroll down instead.', 'dim'); },
     };
@@ -216,10 +254,11 @@
       history.push(text);
       at = history.length;
 
-      const [name, arg] = text.toLowerCase().split(/\s+/);
-      if (Object.prototype.hasOwnProperty.call(commands, name)) commands[name](arg);
+      const [first, ...rest] = text.toLowerCase().split(/\s+/);
+      const name = tidy(first);
+      if (Object.prototype.hasOwnProperty.call(commands, name)) commands[name](...rest);
       else {
-        say('command not found: ' + name, 'err');
+        say('command not found: ' + first, 'err');
         say('Type help for the list.', 'dim');
       }
       out.scrollTop = out.scrollHeight;
@@ -388,6 +427,106 @@
     /* Start scattered. */
     Object.keys(wins).forEach((id) => place(wins[id], MESS[id]));
     restack();
+
+    /* For the terminal: "otto snap left", "otto desk". Returns what it did, or nothing if it didn't follow. */
+    return (verb, side) => {
+      if (verb === 'snap' && Object.values(ARROWS).includes(side)) snap(side);
+      else if (LAYOUTS[verb]) layout(verb);
+      else return '';
+      return noteOut.textContent;
+    };
+  }
+
+  /* ── The toy Stonefold ──────────────────────────────────────────
+     Three made-up bills. Each press moves one along: not there, due, paid, not there.
+     A bill shows in the budget, on its day in the calendar and in the reminders at once. */
+  function foldDemo() {
+    const demo = $('#fold');
+    if (!demo) return;
+    const noteOut = $('#fold-note'), sentOut = $('#fold-sent'), leftOut = $('#fold-left'),
+      noneOut = $('#fold-none'), stateOut = $('#fold-state'), lockKey = $('[data-fold="lock"]', demo);
+    const PAYCHECK = 2400;
+    const BILLS = {
+      rent: { name: 'Rent', day: 1, nth: '1st', cost: 1450 },
+      power: { name: 'Power', day: 12, nth: '12th', cost: 96 },
+      net: { name: 'Internet', day: 20, nth: '20th', cost: 60 },
+    };
+    const START = { rent: 'due', power: 'off', net: 'off' };
+    const NEXT = { off: 'due', due: 'paid', paid: 'off' };
+    const DOES = { off: 'add it', due: 'mark it paid', paid: 'take it out' };
+    const state = Object.assign({}, START);
+    let locked = false;
+
+    function paint() {
+      let left = PAYCHECK;
+      Object.keys(BILLS).forEach((id, i) => {
+        const bill = BILLS[id], now = state[id], on = now !== 'off';
+        if (on) left -= bill.cost;
+        $$('[data-row="' + id + '"]', demo).forEach((row) => {
+          row.hidden = !on;
+          row.classList.toggle('is-paid', now === 'paid');
+        });
+        const day = $('[data-day="' + bill.day + '"]', demo);
+        day.classList.toggle('is-due', now === 'due');
+        day.classList.toggle('is-paid', now === 'paid');
+        const key = $('[data-bill="' + id + '"]', demo);
+        key.classList.toggle('is-on', on);
+        key.setAttribute('aria-pressed', String(on));
+        key.setAttribute('aria-label', bill.name + ': ' + DOES[now]);
+        $('kbd', key).textContent = now === 'paid' ? '✓' : String(i + 1);
+      });
+      leftOut.textContent = '$' + left.toLocaleString('en-US');
+      noneOut.hidden = Object.keys(state).some((id) => state[id] !== 'off');
+      demo.classList.toggle('is-locked', locked);
+      stateOut.textContent = locked ? 'Locked' : 'Unlocked';
+      lockKey.textContent = locked ? 'Unlock' : 'Lock';
+      lockKey.setAttribute('aria-pressed', String(locked));
+    }
+    function report(note) {
+      noteOut.textContent = note;
+      sentOut.classList.remove('blip');
+      void sentOut.offsetWidth;   // lets the same animation run again
+      sentOut.classList.add('blip');
+    }
+
+    function press(id) {
+      const bill = BILLS[id];
+      if (!bill) return;
+      if (locked) return report('Locked. Unlock it first.');
+      state[id] = NEXT[state[id]];
+      paint();
+      if (state[id] === 'due') report(bill.name + ': in the budget, on the ' + bill.nth + ', and a reminder to pay. Press again to mark it paid.');
+      else if (state[id] === 'paid') report(bill.name + ' is paid, in all three places. The real app asks first.');
+      else report(bill.name + ' is out of all three.');
+    }
+    function lock() {
+      locked = !locked;
+      paint();
+      report(locked
+        ? 'Locked. The budget, the planner and the notes each have their own key.'
+        : 'One unlock opens them all: Face ID, Touch ID or your passcode.');
+    }
+    function reset() {
+      Object.assign(state, START);
+      locked = false;
+      paint();
+      report('Back to the start.');
+    }
+
+    $$('[data-bill]', demo).forEach((b) => b.addEventListener('click', () => press(b.dataset.bill)));
+    lockKey.addEventListener('click', lock);
+    $('[data-fold="reset"]', demo).addEventListener('click', reset);
+    demo.addEventListener('keydown', (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const id = Object.keys(BILLS)[Number(e.key) - 1];
+      if (!id) return;
+      press(id);
+      const key = $('[data-bill="' + id + '"]', demo);
+      key.classList.add('is-down');
+      setTimeout(() => key.classList.remove('is-down'), 130);
+    });
+
+    paint();
   }
 
   /* ── Copy button ────────────────────────────────────────────── */
@@ -452,9 +591,9 @@
     host.addEventListener('focus', () => scramble(n, 450));
   });
 
-  terminal();
+  terminal(ottoDemo());
   tilt();
-  ottoDemo();
+  foldDemo();
   copyButtons();
   reveals();
 })();
