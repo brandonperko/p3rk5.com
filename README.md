@@ -17,3 +17,5 @@ python3 -m http.server 4173
 ```
 
 Then open http://localhost:4173.
+
+Before publishing, run `python3 check.py`. It looks for script errors, anything loaded from another site, anything kept in the browser, leftover test code, light colours that don't match, and places that aren't wired up. After publishing, `python3 check.py --live` also checks that p3rk5.com is serving these files.
