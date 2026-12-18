@@ -465,12 +465,12 @@ h2 {
   transition: transform .25s ease-out, border-color .2s, box-shadow .3s;
   overflow: hidden;
 }
-.card--stonefold { --card-accent: #9fb394; }
+.card--stonefold { --card-accent: #6cb2ff; }
 .card--otto { --card-accent: #6d9bff; }
-:root[data-theme="light"] .card--stonefold { --card-accent: #5f7a53; }
+:root[data-theme="light"] .card--stonefold { --card-accent: #1b6ac4; }
 :root[data-theme="light"] .card--otto { --card-accent: #2c5bdc; }
 @media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .card--stonefold { --card-accent: #5f7a53; }
+  :root:not([data-theme]) .card--stonefold { --card-accent: #1b6ac4; }
   :root:not([data-theme]) .card--otto { --card-accent: #2c5bdc; }
 }
 
@@ -705,34 +705,37 @@ h2 {
 .demo-status .dim { color: #8792a3; }
 .demo-caption { margin-top: 12px; color: var(--muted); font-size: 14px; }
 
-/* Stonefold's section borrows the app's sage for its accent, as its card does. */
+/* Stonefold's section and toy wear the app's Editor theme for now (its colours are on stonefoldapp.com).
+   A theme made to match this site is on the way; when it lands, change the values in the blocks below. */
 .section--stonefold {
-  --accent: #9fb394;
-  --accent-ink: #10160f;
-  --glow-a: rgba(159, 179, 148, .15);
+  --accent: #6cb2ff;
+  --accent-ink: #0d1524;
+  --glow-a: rgba(108, 178, 255, .14);
 }
 :root[data-theme="light"] .section--stonefold {
-  --accent: #557048;
+  --accent: #1b6ac4;
   --accent-ink: #ffffff;
-  --glow-a: rgba(95, 122, 83, .14);
+  --glow-a: rgba(27, 106, 196, .12);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) .section--stonefold {
-    --accent: #557048;
+    --accent: #1b6ac4;
     --accent-ink: #ffffff;
-    --glow-a: rgba(95, 122, 83, .14);
+    --glow-a: rgba(27, 106, 196, .12);
   }
 }
 
-/* The toy Stonefold wears the app's Sage look in both themes. */
+/* The toy keeps the Editor look in both of this site's themes: blue for the app's accent, orange for
+   what's due, green for what's paid. */
 .fold {
-  --f-bg: #1c2925;
-  --f-raised: #24332e;
-  --f-rule: #33443e;
-  --f-text: #f2f0e8;
-  --f-quiet: #b2bfb6;
-  --f-sage: #a9b8a1;
-  --f-amber: #d5a96c;
+  --f-bg: #1b1e26;
+  --f-raised: #272c3b;
+  --f-rule: #3a4154;
+  --f-text: #d5d9e4;
+  --f-quiet: #a3acc0;
+  --f-accent: #6cb2ff;
+  --f-due: #f0a35e;
+  --f-paid: #7ccf8a;
   border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 13px;
   background: var(--f-bg);
@@ -748,7 +751,7 @@ h2 {
   height: 26px;
   padding-inline: 11px;
   background: rgba(0, 0, 0, .22);
-  color: rgba(242, 240, 232, .82);
+  color: rgba(213, 217, 228, .82);
   font: 600 11px/1 var(--sans);
 }
 .fold-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
@@ -779,7 +782,7 @@ h2 {
 .pane--rem { grid-area: rem; min-height: 112px; }
 .pane-title {
   margin-bottom: 9px;
-  color: var(--f-sage);
+  color: var(--f-accent);
   font: 600 10.5px/1 var(--sans);
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -790,7 +793,7 @@ h2 {
 .pane-rows span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane-rows b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .pane-rows em { color: var(--f-quiet); font-size: .92em; font-style: normal; }
-.pane--budget li.is-paid span::after { content: " · paid"; color: var(--f-sage); }
+.pane--budget li.is-paid span::after { content: " · paid"; color: var(--f-paid); }
 .pane--budget .pane-rows { margin-bottom: 9px; }
 .pane-foot {
   display: flex;
@@ -801,19 +804,19 @@ h2 {
   border-top: 1px solid var(--f-rule);
   color: var(--f-quiet);
 }
-.pane-foot b { color: var(--f-sage); font-weight: 700; font-variant-numeric: tabular-nums; }
+.pane-foot b { color: var(--f-accent); font-weight: 700; font-variant-numeric: tabular-nums; }
 .pane-none { color: var(--f-quiet); }
 
-/* A reminder's circle: amber while the bill is due, sage with a tick once it's paid. */
+/* A reminder's circle: orange while the bill is due, green with a tick once it's paid. */
 .pane--rem li i {
   position: relative;
   flex: none;
   width: 13px;
   height: 13px;
-  border: 1.5px solid var(--f-amber);
+  border: 1.5px solid var(--f-due);
   border-radius: 50%;
 }
-.pane--rem li.is-paid i { border-color: var(--f-sage); background: var(--f-sage); }
+.pane--rem li.is-paid i { border-color: var(--f-paid); background: var(--f-paid); }
 .pane--rem li.is-paid i::after {
   content: "";
   position: absolute;
@@ -841,10 +844,10 @@ h2 {
   font: 500 10.5px/1 var(--sans);
   font-variant-numeric: tabular-nums;
 }
-.cal b { padding-bottom: 4px; color: rgba(242, 240, 232, .42); font-size: 9.5px; font-weight: 600; }
+.cal b { padding-bottom: 4px; color: rgba(213, 217, 228, .42); font-size: 9.5px; font-weight: 600; }
 .cal i { aspect-ratio: 1; color: var(--f-quiet); transition: background-color .25s, color .25s, box-shadow .25s; }
-.cal i.is-due { background: var(--f-amber); color: #1c2925; font-weight: 700; animation: land .55s ease-out; }
-.cal i.is-paid { box-shadow: inset 0 0 0 1.5px var(--f-sage); color: var(--f-sage); font-weight: 700; }
+.cal i.is-due { background: var(--f-due); color: #1b1e26; font-weight: 700; animation: land .55s ease-out; }
+.cal i.is-paid { box-shadow: inset 0 0 0 1.5px var(--f-paid); color: var(--f-paid); font-weight: 700; }
 @keyframes land {
   0% { opacity: 0; scale: .9; }
   60% { opacity: 1; scale: 1.05; }
@@ -859,7 +862,7 @@ h2 {
   justify-items: center;
   gap: 6px;
   padding: 16px;
-  background: rgba(28, 41, 37, .88);
+  background: rgba(27, 30, 38, .88);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
   color: var(--f-quiet);
@@ -868,15 +871,15 @@ h2 {
   visibility: hidden;
   transition: opacity .25s, visibility .25s;
 }
-.fold-cover svg { width: 30px; height: 30px; color: var(--f-sage); }
+.fold-cover svg { width: 30px; height: 30px; color: var(--f-accent); }
 .fold-cover b { color: var(--f-text); font-size: 15px; }
 .is-locked .fold-cover { opacity: 1; visibility: visible; }
 
 .key.is-on { border-color: var(--accent); }
-.section--stonefold .demo-status .prompt { color: #a9b8a1; font-size: .8em; }
+.section--stonefold .demo-status .prompt { color: #6cb2ff; font-size: .8em; }
 /* "sent: nothing" lights up after every press, to show it was checked again. */
 #fold-sent.blip { animation: blip .7s ease-out; }
-@keyframes blip { 0% { color: #a9b8a1; } 100% { color: inherit; } }
+@keyframes blip { 0% { color: #6cb2ff; } 100% { color: inherit; } }
 
 .close-side { min-width: 0; }
 

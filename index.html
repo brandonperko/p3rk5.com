@@ -111,8 +111,8 @@
         <article class="card card--stonefold reveal" data-tilt>
           <div class="card-top">
             <svg class="app-icon" viewBox="0 0 256 256" role="img" aria-label="Stonefold's mark: eight stones in a square fold with an opening at the bottom">
-              <rect width="256" height="256" rx="58" fill="#161b17"/>
-              <g transform="translate(3 2)" fill="#A9B8A1">
+              <rect width="256" height="256" rx="58" fill="#1b1e26"/>
+              <g transform="translate(3 2)" fill="#6cb2ff">
                 <rect x="64" y="38" width="56" height="28" rx="14"/><rect x="130" y="38" width="56" height="28" rx="14"/>
                 <rect x="37" y="65" width="28" height="56" rx="14"/><rect x="37" y="131" width="28" height="56" rx="14"/>
                 <rect x="185" y="65" width="28" height="56" rx="14"/><rect x="185" y="131" width="28" height="56" rx="14"/>
@@ -141,10 +141,22 @@
 
         <article class="card card--otto reveal" data-tilt>
           <div class="card-top">
-            <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: a blue rounded square with an O through it">
-              <defs><linearGradient id="otto-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b8bff"/><stop offset="1" stop-color="#2a55cc"/></linearGradient></defs>
-              <rect width="1024" height="1024" rx="232" fill="url(#otto-g)"/>
-              <path fill="#fff" fill-opacity=".94" fill-rule="evenodd" d="M348,252 H676 A96,96 0 0 1 772,348 V676 A96,96 0 0 1 676,772 H348 A96,96 0 0 1 252,676 V348 A96,96 0 0 1 348,252 Z M668,512 A156,156 0 1 0 356,512 A156,156 0 1 0 668,512 Z"/>
+            <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: the letters O, t, t, O in blue, two by two on a dark square">
+              <defs>
+                <linearGradient id="otto-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2e35"/><stop offset="1" stop-color="#0f1014"/></linearGradient>
+                <linearGradient id="otto-g" gradientUnits="userSpaceOnUse" x1="0" y1="213" x2="0" y2="811"><stop offset="0" stop-color="#4f80f5"/><stop offset="1" stop-color="#2f5cd6"/></linearGradient>
+              </defs>
+              <rect width="1024" height="1024" rx="232" fill="url(#otto-bg)"/>
+              <rect x="6" y="6" width="1012" height="1012" rx="226" fill="none" stroke="#fff" stroke-opacity=".09" stroke-width="12"/>
+              <!-- The shapes are the app's own: Resources/Otto.icon/Assets/OttO.svg in Otto's repo. -->
+              <g fill="url(#otto-g)">
+                <path fill-rule="evenodd" d="M263.2,213.0 H434.8 A50.2,50.2 0 0 1 485.0,263.2 V434.8 A50.2,50.2 0 0 1 434.8,485.0 H263.2 A50.2,50.2 0 0 1 213.0,434.8 V263.2 A50.2,50.2 0 0 1 263.2,213.0 Z M430.6,349.0 A81.6,81.6 0 1 0 267.4,349.0 A81.6,81.6 0 1 0 430.6,349.0 Z"/>
+                <path d="M630.1,213.0 L690.0,213.0 L690.0,398.2 A26.9,26.9 0 0 0 716.9,425.2 L731.8,425.2 L731.8,485.0 L716.9,485.0 A86.8,86.8 0 0 1 630.1,398.2 Z"/>
+                <path d="M564.8,267.4 H782.4 V327.2 H564.8 Z"/>
+                <path d="M304.1,539.0 L364.0,539.0 L364.0,724.2 A26.9,26.9 0 0 0 390.9,751.2 L405.8,751.2 L405.8,811.0 L390.9,811.0 A86.8,86.8 0 0 1 304.1,724.2 Z"/>
+                <path d="M238.8,593.4 H456.4 V653.2 H238.8 Z"/>
+                <path fill-rule="evenodd" d="M589.2,539.0 H760.8 A50.2,50.2 0 0 1 811.0,589.2 V760.8 A50.2,50.2 0 0 1 760.8,811.0 H589.2 A50.2,50.2 0 0 1 539.0,760.8 V589.2 A50.2,50.2 0 0 1 589.2,539.0 Z M756.6,675.0 A81.6,81.6 0 1 0 593.4,675.0 A81.6,81.6 0 1 0 756.6,675.0 Z"/>
+              </g>
             </svg>
             <span class="status"><i aria-hidden="true"></i>Source code</span>
           </div>
