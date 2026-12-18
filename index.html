@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>p3rk5 · projects</title>
+  <meta name="description" content="Apps and tools for iPhone, iPad and Mac that keep what you put in them on your own devices. Home of Stonefold and Otto.">
+
+  <!-- Privacy: this page may load only its own files. No outside scripts, fonts, frames or requests. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#090b0f">
+
+  <meta property="og:title" content="p3rk5 · projects">
+  <meta property="og:description" content="Apps and tools for iPhone, iPad and Mac that mind their own business. Home of Stonefold and Otto.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://p3rk5.com/">
+  <link rel="canonical" href="https://p3rk5.com/">
+
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="script.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the projects</a>
+  <canvas id="grid" aria-hidden="true"></canvas>
+
+  <header class="site-header">
+    <div class="wrap bar">
+      <!-- LOGO: when the logo is ready, save it in this folder as logo.svg and replace the <span> on the
+           next line with:  <img class="brand-logo" src="logo.svg" alt="p3rk5" height="28">  -->
+      <a class="brand" href="#top" aria-label="p3rk5, back to the top">
+        <span class="brand-text" data-scramble="hover">p3rk5</span>
+      </a>
+      <nav class="nav" aria-label="Sections">
+        <a href="#projects">Projects</a>
+        <a href="#otto">Otto</a>
+        <a href="#privacy">Privacy</a>
+      </nav>
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch between dark and light">
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ───────────── Hero ───────────── -->
+    <section class="hero wrap" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="pulse" aria-hidden="true"></span>Apps and tools, made by one person</p>
+        <h1 aria-label="Software that minds its own business.">
+          <span aria-hidden="true">Software that <span class="grad" data-scramble="load">minds its own business</span><span class="caret">.</span></span>
+        </h1>
+        <p class="lede">For iPhone, iPad and Mac. No accounts, no tracking, nothing phoning home. This is where I keep what I build.</p>
+        <div class="cta">
+          <a class="btn primary" href="#projects">See the projects</a>
+          <a class="btn" href="#code">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Get Otto's code
+          </a>
+        </div>
+      </div>
+
+      <div class="term" id="term">
+        <div class="term-bar" aria-hidden="true">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="term-title">p3rk5: ~</span>
+        </div>
+        <div class="term-out" id="term-out" role="log" aria-live="polite" aria-label="Terminal output">
+          <div class="tl cmd"><span class="prompt">~ $</span> ls projects/</div>
+          <div class="tl"><a href="#stonefold">stonefold/</a><span class="dim">budget and planner</span></div>
+          <div class="tl"><a href="#otto">otto/</a><span class="dim">window layouts for the Mac</span></div>
+          <div class="tl dim js-only">It works. Type <b>help</b>, or tap a command below.</div>
+        </div>
+        <form class="term-in js-only" id="term-form" autocomplete="off">
+          <label class="prompt" for="term-input">~ $</label>
+          <input id="term-input" type="text" maxlength="60" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Type a command, then press Return" placeholder="help">
+        </form>
+        <div class="term-chips js-only" aria-label="Commands to try">
+          <button type="button" data-cmd="help">help</button>
+          <button type="button" data-cmd="ls">ls</button>
+          <button type="button" data-cmd="open otto">open otto</button>
+          <button type="button" data-cmd="whoami">whoami</button>
+          <button type="button" data-cmd="theme">theme</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Projects ─────────────
+         To add a project: copy one whole <article class="card …"> block, change the words and the link. -->
+    <section class="wrap section" id="projects">
+      <header class="section-head reveal">
+        <p class="kicker">01 / Projects</p>
+        <h2>What I've built</h2>
+      </header>
+
+      <div class="cards">
+
+        <article class="card card--stonefold reveal" id="stonefold" data-tilt>
+          <div class="card-top">
+            <svg class="app-icon" viewBox="0 0 256 256" role="img" aria-label="Stonefold's mark: eight stones in a square fold with an opening at the bottom">
+              <rect width="256" height="256" rx="58" fill="#161b17"/>
+              <g transform="translate(3 2)" fill="#A9B8A1">
+                <rect x="64" y="38" width="56" height="28" rx="14"/><rect x="130" y="38" width="56" height="28" rx="14"/>
+                <rect x="37" y="65" width="28" height="56" rx="14"/><rect x="37" y="131" width="28" height="56" rx="14"/>
+                <rect x="185" y="65" width="28" height="56" rx="14"/><rect x="185" y="131" width="28" height="56" rx="14"/>
+                <rect x="64" y="186" width="45" height="28" rx="14"/><rect x="141" y="186" width="45" height="28" rx="14"/>
+              </g>
+            </svg>
+            <span class="status"><i aria-hidden="true"></i>In development</span>
+          </div>
+          <h3>Stonefold</h3>
+          <p class="card-line">A household's budget, with the calendar, reminders and notes that go with it, in one private app.</p>
+          <p class="card-body">What you put in it stays on your devices, encrypted. No account, no ads, no tracking, no AI and no subscription. You pay once.</p>
+          <ul class="tags" aria-label="Runs on">
+            <li>iPhone</li><li>iPad</li><li>Mac</li>
+          </ul>
+          <a class="card-link" href="https://stonefoldapp.com" rel="noopener noreferrer">
+            Visit stonefoldapp.com
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8m0 0H9.5M16 8v6.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </article>
+
+        <article class="card card--otto reveal" data-tilt>
+          <div class="card-top">
+            <svg class="app-icon" viewBox="0 0 1024 1024" role="img" aria-label="Otto's icon: a blue rounded square with an O through it">
+              <defs><linearGradient id="otto-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b8bff"/><stop offset="1" stop-color="#2a55cc"/></linearGradient></defs>
+              <rect width="1024" height="1024" rx="232" fill="url(#otto-g)"/>
+              <path fill="#fff" fill-opacity=".94" fill-rule="evenodd" d="M348,252 H676 A96,96 0 0 1 772,348 V676 A96,96 0 0 1 676,772 H348 A96,96 0 0 1 252,676 V348 A96,96 0 0 1 348,252 Z M668,512 A156,156 0 1 0 356,512 A156,156 0 1 0 668,512 Z"/>
+            </svg>
+            <span class="status"><i aria-hidden="true"></i>Source code</span>
+          </div>
+          <h3>Otto</h3>
+          <p class="card-line">One small menu bar app for the Mac that does the work of four.</p>
+          <p class="card-body">It saves window layouts, snaps windows into place, grabs text off the screen and keeps a short clipboard history. Nothing it sees leaves the Mac.</p>
+          <ul class="tags" aria-label="Details">
+            <li>Mac</li><li>Swift</li><li>No dependencies</li>
+          </ul>
+          <a class="card-link" href="#otto">
+            Try it and get the code
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v13m0 0-5-5m5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </a>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- ───────────── Otto ───────────── -->
+    <section class="wrap section" id="otto">
+      <header class="section-head reveal">
+        <p class="kicker">02 / Otto</p>
+        <h2>Otto, up close</h2>
+        <p class="section-lede">One app instead of four: window layouts, snapping, text grab and clipboard history, all from the menu bar. I built it for my own Mac. The code is here to read and build.</p>
+      </header>
+
+      <div class="otto-grid">
+
+        <div class="demo reveal" id="demo" tabindex="0" role="group" aria-label="A toy version of Otto. Arrow keys snap the front window. Keys 1, 2 and 3 apply a layout.">
+          <div class="desk">
+            <div class="menubar" aria-hidden="true">
+              <span>Toy desktop</span>
+              <span class="mb-right">
+                <svg viewBox="0 0 1024 1024"><path fill="currentColor" fill-rule="evenodd" d="M348,252 H676 A96,96 0 0 1 772,348 V676 A96,96 0 0 1 676,772 H348 A96,96 0 0 1 252,676 V348 A96,96 0 0 1 348,252 Z M668,512 A156,156 0 1 0 356,512 A156,156 0 1 0 668,512 Z"/></svg>
+                Otto
+              </span>
+            </div>
+            <div class="stage" id="stage">
+              <button type="button" class="win win--notes" data-win="notes" data-name="Notes" aria-label="Notes window. Press to bring it to the front.">
+                <span class="win-in">
+                  <span class="win-bar"><i></i><i></i><i></i><b>Notes</b></span>
+                  <span class="win-body"><span class="sk w70"></span><span class="sk w90"></span><span class="sk w50"></span><span class="sk w80"></span><span class="sk w40"></span></span>
+                </span>
+              </button>
+              <button type="button" class="win win--browser" data-win="browser" data-name="Browser" aria-label="Browser window. Press to bring it to the front.">
+                <span class="win-in">
+                  <span class="win-bar"><i></i><i></i><i></i><b>Browser</b></span>
+                  <span class="win-body"><span class="sk pill"></span><span class="sk block"></span><span class="sk w80"></span><span class="sk w60"></span></span>
+                </span>
+              </button>
+              <button type="button" class="win win--shell" data-win="shell" data-name="Terminal" aria-label="Terminal window. Press to bring it to the front.">
+                <span class="win-in">
+                  <span class="win-bar"><i></i><i></i><i></i><b>Terminal</b></span>
+                  <span class="win-body"><span class="sk w40 g"></span><span class="sk w70"></span><span class="sk w30 g"></span><span class="sk w60"></span></span>
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div class="demo-controls">
+            <div class="keys" role="group" aria-label="Snap the front window">
+              <span class="keys-label">Snap</span>
+              <button type="button" class="key" data-snap="left" aria-label="Snap left">←</button>
+              <button type="button" class="key" data-snap="right" aria-label="Snap right">→</button>
+              <button type="button" class="key" data-snap="up" aria-label="Fill the screen">↑</button>
+              <button type="button" class="key" data-snap="down" aria-label="Put the window back">↓</button>
+            </div>
+            <div class="keys" role="group" aria-label="Apply a layout">
+              <span class="keys-label">Layouts</span>
+              <button type="button" class="key wide" data-layout="desk"><kbd>1</kbd>Desk</button>
+              <button type="button" class="key wide" data-layout="write"><kbd>2</kbd>Write</button>
+              <button type="button" class="key wide" data-layout="thirds"><kbd>3</kbd>Thirds</button>
+              <button type="button" class="key wide ghost" data-layout="mess">Mess it up</button>
+            </div>
+          </div>
+
+          <p class="demo-status" aria-live="polite">
+            <span class="prompt" aria-hidden="true">$</span>
+            <code id="demo-cmd">otto</code>
+            <span class="dim" id="demo-note">Pick a window, then snap it. Press ← twice for two-thirds.</span>
+          </p>
+          <p class="demo-caption">A toy version, here in the page. The real Otto moves real windows, with Control-Option and the same keys.</p>
+        </div>
+
+        <div class="otto-side">
+          <ul class="features reveal">
+            <li><h3>Layouts</h3><p>Arrange your windows once, save that under a name, and bring it back with a shortcut, the menu or the terminal.</p></li>
+            <li><h3>Snapping</h3><p>Drag a window to an edge or corner, or press a shortcut, and it fills that part of the screen.</p></li>
+            <li><h3>Text grab</h3><p>Drag a box around anything on screen and its text is on the clipboard.</p></li>
+            <li><h3>Clipboard history</h3><p>The last 100 text copies, forgotten at restart. Plain text when you want it.</p></li>
+            <li><h3>Private</h3><p>No network code at all. What you copy or grab is never written to disk.</p></li>
+          </ul>
+
+        </div>
+
+      </div>
+
+      <div class="get reveal" id="code">
+        <div class="get-copy">
+          <h3>Get the code</h3>
+          <p>Otto is written in Swift and uses only what's built into macOS. It needs macOS 27.3 or later and Xcode's command line tools.</p>
+          <div class="get-actions">
+            <a class="btn primary" href="https://github.com/brandonperko/otto/archive/refs/heads/main.zip" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Download ZIP
+            </a>
+            <a class="btn" href="https://github.com/brandonperko/otto" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8.5 8-4 4 4 4m7-8 4 4-4 4M13.5 5.5l-3 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              View on GitHub
+            </a>
+          </div>
+        </div>
+        <div class="get-code">
+          <div class="codeblock">
+            <div class="codeblock-bar">
+              <span>Or with git</span>
+              <button type="button" class="copy js-only" data-copy="clone-cmd">Copy</button>
+            </div>
+            <pre><code id="clone-cmd">git clone https://github.com/brandonperko/otto.git
+cd otto
+swift build -c release</code></pre>
+          </div>
+          <p class="fine">Then <code>scripts/install.sh</code> turns the build into an app. Put your own signing identity in it first.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── Privacy ───────────── -->
+    <section class="wrap section" id="privacy">
+      <header class="section-head reveal">
+        <p class="kicker">03 / This site</p>
+        <h2>It minds its own business too</h2>
+      </header>
+      <ul class="promises reveal">
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No cookies</h3><p>None set, so there's no banner to click through.</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>No analytics, no trackers</h3><p>Nothing here counts you, follows you or builds a profile.</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing kept in your browser</h3><p>Even the light and dark switch forgets when you leave.</p></div></li>
+        <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><div><h3>Nothing from anyone else</h3><p>No outside fonts, scripts or embeds. Every file comes from this site, and the page is set to refuse any others.</p></div></li>
+      </ul>
+      <p class="fine center reveal">Like any website, the server that sends these files sees your request. The page itself asks for nothing more. View the source and check.</p>
+    </section>
+
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap foot">
+      <span class="foot-brand">p3rk5</span>
+      <span class="foot-note">© 2026 · No cookies. No tracking.</span>
+      <nav aria-label="Footer">
+        <a href="#projects">Projects</a>
+        <a href="#otto">Otto</a>
+        <a href="https://github.com/brandonperko/otto" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>
