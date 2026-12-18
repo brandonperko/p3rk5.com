@@ -12,7 +12,7 @@
   const systemLight = window.matchMedia('(prefers-color-scheme: light)');
 
   /* ── Light and dark ─────────────────────────────────────────────
-     Follows the system. The button flips it for this visit only. */
+     Follows the system. The terminal's theme command flips it for this visit only. */
   const themeMeta = $('meta[name="theme-color"]');
   const currentTheme = () => root.dataset.theme || (systemLight.matches ? 'light' : 'dark');
 
@@ -347,7 +347,6 @@
 
   /* ── Go ─────────────────────────────────────────────────────── */
   grid.start();
-  $('#theme-toggle').addEventListener('click', toggleTheme);
   systemLight.addEventListener('change', paintTheme);
 
   $$('[data-scramble="load"]').forEach((n) => {

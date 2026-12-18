@@ -3,7 +3,6 @@
 
 :root {
   --bg: #090b0f;
-  --glass: rgba(9, 11, 15, .72);
   --surface: #11151c;
   --surface-2: #171c25;
   --line: rgba(255, 255, 255, .09);
@@ -30,7 +29,6 @@
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
     --bg: #f4f6f9;
-    --glass: rgba(244, 246, 249, .78);
     --surface: #ffffff;
     --surface-2: #eef1f5;
     --line: rgba(12, 22, 44, .10);
@@ -51,7 +49,6 @@
 /* …or when they have flipped it to light. Keep these two blocks the same. */
 :root[data-theme="light"] {
   --bg: #f4f6f9;
-  --glass: rgba(244, 246, 249, .78);
   --surface: #ffffff;
   --surface-2: #eef1f5;
   --line: rgba(12, 22, 44, .10);
@@ -75,7 +72,7 @@
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-top: 84px;
+  scroll-padding-top: 28px;
   -webkit-text-size-adjust: 100%;
 }
 
@@ -162,71 +159,6 @@ code, kbd, pre { font-family: var(--mono); }
 /* Things that only make sense when the script has loaded. */
 html:not(.js) .js-only { display: none !important; }
 
-/* ───────── Header ───────── */
-
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: var(--glass);
-  -webkit-backdrop-filter: saturate(160%) blur(14px);
-  backdrop-filter: saturate(160%) blur(14px);
-  border-bottom: 1px solid var(--line);
-}
-
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-  height: 60px;
-}
-
-.brand {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  margin-right: auto;
-}
-/* The logo. Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
-.logo { display: block; height: 34px; width: auto; overflow: visible; translate: 0 2px; }
-.logo--small { height: 22px; translate: 0 1px; }
-.lg-prompt { fill: var(--logo-prompt); transition: translate .25s cubic-bezier(.2, .8, .2, 1); }
-.lg-ink { fill: var(--text); }
-.lg-num { fill: var(--accent); }
-.lg-cursor { fill: var(--accent-2); }
-/* On hover the prompt leans in and the cursor blinks, as a terminal's would. */
-/* (the 20px is in the drawing's own units: about 3 to 4 on screen) */
-.brand:hover .lg-prompt, .brand:focus-visible .lg-prompt { translate: 20px 0; }
-.brand:hover .lg-cursor, .brand:focus-visible .lg-cursor { animation: blink 1s steps(1, end) infinite; }
-@keyframes blink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
-
-.icon-btn {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  background: transparent;
-  color: var(--muted);
-  cursor: pointer;
-  transition: color .15s, border-color .15s, rotate .4s cubic-bezier(.2, .8, .2, 1);
-}
-.icon-btn:hover { color: var(--text); border-color: var(--line-strong); rotate: 20deg; }
-.icon-btn svg { width: 19px; height: 19px; }
-
-/* Show the icon for the theme you'd switch to. */
-.i-moon { display: none; }
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) .i-moon { display: block; }
-  :root:not([data-theme]) .i-sun { display: none; }
-}
-:root[data-theme="light"] .i-moon { display: block; }
-:root[data-theme="light"] .i-sun { display: none; }
-
 /* ───────── Hero ───────── */
 
 .hero {
@@ -234,7 +166,7 @@ html:not(.js) .js-only { display: none !important; }
   grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
   gap: 48px;
   align-items: center;
-  padding-block: 76px 56px;
+  padding-block: 92px 56px;
 }
 
 .eyebrow {
@@ -648,6 +580,12 @@ h2 {
 .foot nav { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-left: auto; }
 .foot a { color: var(--muted); text-decoration: none; }
 .foot a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+/* The logo. Letters take the text colour, the 3 and 5 the blue, the cursor block the teal. */
+.logo { display: block; height: 22px; width: auto; overflow: visible; translate: 0 1px; }
+.lg-prompt { fill: var(--logo-prompt); }
+.lg-ink { fill: var(--text); }
+.lg-num { fill: var(--accent); }
+.lg-cursor { fill: var(--accent-2); }
 
 /* ───────── Smaller screens ───────── */
 
@@ -663,15 +601,12 @@ h2 {
   .cards { grid-template-columns: minmax(0, 1fr); }
   .section { padding-block: 52px; }
   .hero { gap: 26px; padding-block: 36px 20px; }
-  .bar { gap: 8px; }
   .term { font-size: 13.5px; }
   .term-out { height: 256px; padding: 14px 16px 6px; }
   .term-in { padding: 4px 16px 12px; }
   .term-chips { gap: 8px; padding: 12px 14px 14px; }
   .term-chips button { min-height: 38px; padding: 6px 12px; }
   .chip-gap { display: none; }
-  .logo { height: 28px; }
-  .logo--small { height: 22px; }
   .card { padding: 22px; }
   .get { padding: 22px; }
   .foot nav { margin-left: 0; width: 100%; }
@@ -691,8 +626,6 @@ h2 {
   .pulse { animation: none; }
   .js .reveal { opacity: 1; translate: none; }
   .card { transform: none; }
-  .btn, .app-icon, .icon-btn, .promises li, .lg-prompt { transition: none; }
-  .brand:hover .lg-cursor, .brand:focus-visible .lg-cursor { animation: none; }
-  .brand:hover .lg-prompt, .brand:focus-visible .lg-prompt { translate: none; }
+  .btn, .app-icon, .promises li { transition: none; }
   .card:hover .app-icon { rotate: none; scale: none; }
 }
