@@ -18,8 +18,7 @@
 
   function paintTheme() {
     if (themeMeta) themeMeta.content = currentTheme() === 'light' ? '#f4f6f9' : '#090b0f';
-    grid.readColors();
-    grid.draw();
+    grid.repaint();
   }
   function toggleTheme() {
     root.dataset.theme = currentTheme() === 'light' ? 'dark' : 'light';
@@ -27,21 +26,39 @@
     return currentTheme();
   }
 
-  /* ── The dot grid behind the page ───────────────────────────────
-     Dots near the pointer light up and lean away from it. They fade toward the bottom of the window. */
+  /* ── The code behind the page ───────────────────────────────────
+     A faint field of hex bytes, like a dump of something encrypted. The bytes near the pointer
+     light up, lean away from it, and the closest ones keep changing. The field fades toward the
+     bottom of the window. It is drawn once; after that only the bytes near the pointer are redrawn. */
   const grid = (() => {
     const canvas = $('#grid');
     const ctx = canvas.getContext('2d');
-    const GAP = 30;
-    const REACH = 150;
-    let w = 0, h = 0, dot = '', hot = '';
+    const HEX = '0123456789abcdef';
+    const GAP_X = 38, GAP_Y = 30;   /* one byte per cell this size */
+    const REACH = 150;              /* how far from the pointer bytes light up */
+    const SIZE = 10.5;              /* type size of a resting byte */
+    const TURN = 140;               /* ms between changes for the bytes that keep changing */
+    let w = 0, h = 0, ink = '', hot = '', face = 'monospace';
     const ptr = { x: -999, y: -999, tx: -999, ty: -999, glow: 0, want: 0 };
     let frame = 0;
+    let last = null;                /* the block of cells drawn lit last time */
+
+    /* The byte at a place in the field. A place always gives the same byte, so resizing the window
+       doesn't reshuffle them; "turn" picks a different one, for the bytes that keep changing. */
+    function byteAt(col, row, turn) {
+      let n = Math.imul(col + 1, 73856093) ^ Math.imul(row + 1, 19349663) ^ Math.imul(turn + 1, 83492791);
+      n = Math.imul(n ^ (n >>> 13), 1274126177);
+      n ^= n >>> 16;
+      return HEX[n & 15] + HEX[(n >>> 4) & 15];
+    }
+    /* Full strength at the top of the window, a little under half at the bottom. */
+    function fadeAt(y) { return 1 - 0.55 * (y / h); }
 
     function readColors() {
       const cs = getComputedStyle(root);
-      dot = cs.getPropertyValue('--dot').trim();
-      hot = cs.getPropertyValue('--dot-hot').trim();
+      ink = cs.getPropertyValue('--code').trim();
+      hot = cs.getPropertyValue('--code-hot').trim();
+      face = cs.getPropertyValue('--mono').trim() || 'monospace';
     }
 
     function resize() {
@@ -54,44 +71,72 @@
       draw();
     }
 
-    /* Full strength at the top of the window, a little under half at the bottom. */
-    function fadeAt(y) { return 1 - 0.55 * (y / h); }
-
-    function draw() {
-      ctx.clearRect(0, 0, w, h);
-      const lit = [];
-      ctx.fillStyle = dot;
-      for (let y = GAP / 2; y < h; y += GAP) {
-        ctx.globalAlpha = fadeAt(y);
-        for (let x = GAP / 2; x < w; x += GAP) {
-          const dx = x - ptr.x, dy = y - ptr.y;
-          const d = Math.sqrt(dx * dx + dy * dy);
-          if (ptr.glow > 0.01 && d < REACH) {
-            lit.push(x, y, dx, dy, d);
-          } else {
-            ctx.fillRect(x - 0.75, y - 0.75, 1.5, 1.5);
-          }
-        }
-      }
-      for (let i = 0; i < lit.length; i += 5) {
-        const x = lit[i], y = lit[i + 1], dx = lit[i + 2], dy = lit[i + 3], d = lit[i + 4];
+    /* Wipe one cell and draw its byte: lit if the pointer is near, resting if not. */
+    function paintCell(col, row, turn) {
+      const x = GAP_X / 2 + col * GAP_X, y = GAP_Y / 2 + row * GAP_Y;
+      ctx.clearRect(x - GAP_X / 2, y - GAP_Y / 2, GAP_X, GAP_Y);
+      ctx.globalAlpha = fadeAt(y);
+      const dx = x - ptr.x, dy = y - ptr.y;
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (ptr.glow > 0.01 && d < REACH) {
         const k = (1 - d / REACH) * ptr.glow;
         const e = k * k;
         const push = e * 7 / (d || 1);
-        ctx.globalAlpha = fadeAt(y);
-        ctx.fillStyle = `rgba(${hot}, ${0.14 + 0.8 * e})`;
-        ctx.beginPath();
-        ctx.arc(x + dx * push, y + dy * push, 0.9 + 2.3 * e, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = `rgba(${hot}, ${0.14 + 0.76 * e})`;
+        ctx.font = `500 ${(SIZE + 3 * e).toFixed(1)}px ${face}`;
+        ctx.fillText(byteAt(col, row, k > 0.4 ? turn : 0), x + dx * push, y + dy * push);
+      } else {
+        ctx.fillStyle = ink;
+        ctx.font = `500 ${SIZE}px ${face}`;
+        ctx.fillText(byteAt(col, row, 0), x, y);
       }
+    }
+
+    /* The block of cells within reach of the pointer, or nothing when it isn't glowing. */
+    function near() {
+      if (ptr.glow <= 0.01) return null;
+      return {
+        c0: Math.max(0, Math.floor((ptr.x - REACH) / GAP_X)),
+        c1: Math.min(Math.ceil(w / GAP_X) - 1, Math.floor((ptr.x + REACH) / GAP_X)),
+        r0: Math.max(0, Math.floor((ptr.y - REACH) / GAP_Y)),
+        r1: Math.min(Math.ceil(h / GAP_Y) - 1, Math.floor((ptr.y + REACH) / GAP_Y)),
+      };
+    }
+    function paintBlock(b, turn) {
+      for (let row = b.r0; row <= b.r1; row++) {
+        for (let col = b.c0; col <= b.c1; col++) paintCell(col, row, turn);
+      }
+    }
+
+    /* Redraw what was lit last time and what is lit now. Everything else is already there. */
+    function drawNear() {
+      const turn = Math.floor(performance.now() / TURN);
+      const now = near();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      if (last) paintBlock(last, turn);
+      if (now) paintBlock(now, turn);
       ctx.globalAlpha = 1;
+      last = now;
+    }
+
+    /* The whole field, from scratch. */
+    function draw() {
+      ctx.clearRect(0, 0, w, h);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      last = null;
+      paintBlock({ c0: 0, c1: Math.ceil(w / GAP_X) - 1, r0: 0, r1: Math.ceil(h / GAP_Y) - 1 },
+        Math.floor(performance.now() / TURN));
+      ctx.globalAlpha = 1;
+      last = near();
     }
 
     function tick() {
       ptr.x += (ptr.tx - ptr.x) * 0.2;
       ptr.y += (ptr.ty - ptr.y) * 0.2;
       ptr.glow += (ptr.want - ptr.glow) * 0.12;
-      draw();
+      drawNear();
       const settled = Math.abs(ptr.tx - ptr.x) < 0.3 && Math.abs(ptr.ty - ptr.y) < 0.3 &&
         Math.abs(ptr.want - ptr.glow) < 0.01;
       frame = settled ? 0 : requestAnimationFrame(tick);
@@ -118,7 +163,10 @@
       window.addEventListener('blur', fade);
     }
 
-    return { start, draw, readColors };
+    /* After the colours change (light and dark): read them again and redraw the lot. */
+    const repaint = () => { readColors(); draw(); };
+
+    return { start, repaint };
   })();
 
   /* ── Letters that decode themselves ─────────────────────────── */

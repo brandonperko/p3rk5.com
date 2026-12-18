@@ -14,8 +14,8 @@
   --accent-ink: #07101f;
   --glow-a: rgba(74, 122, 255, .20);
   --glow-b: rgba(78, 225, 193, .10);
-  --dot: rgba(255, 255, 255, .15);
-  --dot-hot: 109, 155, 255;
+  --code: rgba(255, 255, 255, .10);
+  --code-hot: 109, 155, 255;
   --shadow: 0 24px 60px rgba(0, 0, 0, .5);
   --card-accent: var(--accent);
   --logo-prompt: #5c6b82;
@@ -43,8 +43,8 @@
     --accent-ink: #ffffff;
     --glow-a: rgba(44, 91, 220, .13);
     --glow-b: rgba(10, 143, 121, .09);
-    --dot: rgba(12, 22, 44, .14);
-    --dot-hot: 44, 91, 220;
+    --code: rgba(12, 22, 44, .11);
+    --code-hot: 44, 91, 220;
     --shadow: 0 22px 50px rgba(20, 32, 64, .13);
     --logo-prompt: #9aa3b2;
     --otto-tile-a: #ffffff;
@@ -66,8 +66,8 @@
   --accent-ink: #ffffff;
   --glow-a: rgba(44, 91, 220, .13);
   --glow-b: rgba(10, 143, 121, .09);
-  --dot: rgba(12, 22, 44, .14);
-  --dot-hot: 44, 91, 220;
+  --code: rgba(12, 22, 44, .11);
+  --code-hot: 44, 91, 220;
   --shadow: 0 22px 50px rgba(20, 32, 64, .13);
   --logo-prompt: #9aa3b2;
   --otto-tile-a: #ffffff;
@@ -113,8 +113,9 @@ body::before {
   height: 100%;
   z-index: 0;
   pointer-events: none;
-  /* Its own layer, so Safari repaints it every time the dots change. It fades toward the bottom
-     in the drawing itself (script.js), not through a CSS mask, which Safari can stop repainting. */
+  /* The field of hex bytes behind the page (script.js draws it). Its own layer, so Safari repaints
+     it every time a byte changes. It fades toward the bottom in the drawing itself, not through
+     a CSS mask, which Safari can stop repainting. */
   transform: translateZ(0);
 }
 
