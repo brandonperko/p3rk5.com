@@ -560,16 +560,28 @@
       exit() { say('There is no leaving. Try ls.', 'dim'); },
     };
 
+    const pad = 22;
+    /* How much of the page is in sight: the window, less a phone's keyboard while it is up.
+       (Safari's innerHeight doesn't say: with the keyboard up it changes as the page scrolls.)
+       Times scale, so pinching to zoom in makes no difference. */
+    const view = window.visualViewport;
+    const inSight = () => (view ? view.height * view.scale : window.innerHeight);
+    /* Where to scroll to so the prompt sits just above the row of keys. */
+    const atPrompt = () =>
+      form.getBoundingClientRect().bottom + window.scrollY + pad + (keys ? keys.offsetHeight : 0) - inSight();
+    function scroll(top, atOnce) {
+      window.scrollTo({ top: Math.max(0, top), behavior: atOnce || lessMotion.matches ? 'instant' : 'smooth' });
+    }
     /* Bring what was just printed into view: its first line stays on screen, and the prompt under
        it too when there is room for both. */
     function show(node, atOnce) {
-      const pad = 22, bar = keys ? keys.offsetHeight : 0;
-      const top = node.getBoundingClientRect().top + window.scrollY - pad;
-      const end = form.getBoundingClientRect().bottom + window.scrollY + pad + bar - window.innerHeight;
-      window.scrollTo({
-        top: Math.max(0, Math.min(top, end)),
-        behavior: atOnce || lessMotion.matches ? 'instant' : 'smooth',
-      });
+      scroll(Math.min(node.getBoundingClientRect().top + window.scrollY - pad, atPrompt()), atOnce);
+    }
+    /* Bring the prompt back if it is out of sight. If it isn't, the page stays where it is. */
+    function showPrompt(atOnce) {
+      const box = form.getBoundingClientRect();
+      const end = Math.min(inSight(), keys ? keys.getBoundingClientRect().top : Infinity);
+      if (box.top < 0 || box.bottom > end) scroll(atPrompt(), atOnce);
     }
     /* The address follows the place on show, so the page can be linked to with it open.
        Nothing is stored: the address is all there is. */
@@ -651,12 +663,19 @@
     });
     input.addEventListener('input', () => {
       sync(true);
-      /* Typing with the prompt out of sight brings it back. */
-      const box = form.getBoundingClientRect();
-      if (box.top < 0 || box.bottom > window.innerHeight - (keys ? keys.offsetHeight : 0)) {
-        form.scrollIntoView({ block: 'center', behavior: 'instant' });
-      }
+      showPrompt(true);   /* typing with the prompt out of sight brings it back */
     });
+    /* A phone's keyboard comes up over the page, and Safari leaves the prompt behind it until a
+       letter is typed. So when a keyboard's worth of the page goes out of sight while the prompt is
+       in use, bring the prompt up above it. */
+    if (view) {
+      let was = inSight();
+      view.addEventListener('resize', () => {
+        const now = inSight(), shorter = now < was - 1;
+        was = now;
+        if (shorter && root.clientHeight - now > 100 && document.activeElement === input) showPrompt();
+      });
+    }
     input.addEventListener('keydown', (e) => {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         if (!past.length) return;

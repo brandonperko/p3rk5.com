@@ -488,6 +488,22 @@ h2 {
   .foot { padding-top: 44px; }
 }
 
+/* ───────── Fingers ─────────
+   Holding or dragging a finger on the empty background plays with it, so it mustn't select the page
+   or bring up the Copy menu. What is printed can still be selected, and takes up no more width than
+   its words, so the space beside a short line counts as background too. The headline folds, so it is
+   as wide as the screen: there only the words themselves can be selected. (The field is named here
+   because Safari won't type into one that can't be selected.) */
+@media (pointer: coarse) {
+  body, .screen .headline, .screen .grad-line { -webkit-user-select: none; user-select: none; }
+  .screen :is(p, h2, h3, a, dt, dd, pre, .dim, .foot):not(.headline), .headline span, #cmd {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .screen :is(p, h2, h3, .foot) { width: fit-content; }
+  .row, .facts > div { justify-items: start; }
+}
+
 /* ───────── For anyone who asks for less motion ───────── */
 
 @media (prefers-reduced-motion: reduce) {
