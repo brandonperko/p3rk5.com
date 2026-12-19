@@ -26,6 +26,7 @@
     backdrop.repaint();
     pond.repaint();
     city.repaint();
+    scene.sort();     /* the city steps out for the light look, and the koi take its place */
   }
   function setTheme(name) {
     root.dataset.theme = name;
@@ -1702,6 +1703,33 @@
     return { arrive, leave, here, repaint };
   })();
 
+  /* ── One background at a time ───────────────────────────────────
+     The koi and the night city never share the page. While the city is up, the koi are away. The
+     rest of the time the page is the koi's, unless the visitor has sent them off: so they come
+     back by themselves when the city's lights go off, and while the page is light, where the city
+     is never seen. One fades out as the other fades in, and that is the only time both are there.
+     Nothing about this is kept either. */
+  const scene = (() => {
+    /* Whether the visitor wants the koi, city or no city. For anyone who asks for less motion
+       they are not wanted until asked for. */
+    let wanted = !lessMotion.matches;
+    /* Put the right one behind the page. Says whether that is the koi. */
+    function sort() {
+      const swim = wanted && !city.here();
+      if (!swim) pond.leave();
+      else if (!pond.here()) pond.arrive();
+      return swim;
+    }
+    /* The visitor calls the koi (true) or sends them off (false). Called while the city is up,
+       they take the page from it: its lights go off. */
+    function koi(yes) {
+      wanted = yes;
+      if (yes && city.here()) city.leave();
+      return sort();
+    }
+    return { sort, koi };
+  })();
+
   /* ── The terminal ───────────────────────────────────────────────
      The whole page. A place's name is the id of its section in "shelf" in index.html: typing or
      tapping the name prints a copy of that section under the prompt.
@@ -1819,38 +1847,48 @@
       home() {
         intro.hidden = false;
         city.leave();
+        scene.sort();
         return wipe();
       },
-      /* The koi are there from the start. This sends them off, and calls them back. */
+      /* The koi are there from the start. This sends them off, and calls them back. Called while
+         the night city is up, they take its place: the two never share the page (see scene). */
       koi() {
         if (pond.here()) {
-          pond.leave();
+          scene.koi(false);
           say('0 koi · 0 cookies', 'ok');
           say('Type koi to call them back.', 'dim');
           return;
         }
-        pond.arrive();
+        const lit = city.here();
+        scene.koi(true);
         say('3 koi · 0 cookies', 'ok');
+        if (lit) say('The city turned its lights off for them.', 'dim');
         say(lessMotion.matches
           ? 'Holding still, as your device asks for less motion. Type koi again to send them off.'
           : 'Tap an empty spot to feed them. Type koi again to send them off.', 'dim');
       },
       /* Not in help or on a key: a visitor finds it or doesn't. Typed again, it turns the lights
          off, and so does home; clear leaves them on, with the words out of the city's way. The
-         city is for the dark look only, so typed in the light one it brings the dark. */
+         city is for the dark look only, so typed in the light one it brings the dark. The koi make
+         way for the city, and come back when its lights go off, unless they had been sent off. */
       night() {
         if (city.here()) {
           city.leave();
           say('city lights off · 0 cookies', 'ok');
+          if (scene.sort()) say('The koi are back.', 'dim');
           return;
         }
+        const swimming = pond.here();
         if (currentTheme() === 'light') {
           setTheme('dark');
           say('theme: tide', 'ok');
         }
         city.arrive();
+        scene.sort();
         say('city lights on · 0 cookies', 'ok');
-        say('Type night again to turn them off.', 'dim');
+        say(swimming
+          ? 'The koi made way for the city. Type night again to call them back.'
+          : 'Type night again to turn them off.', 'dim');
       },
       sudo() { say('Nice try.', 'err'); },
       exit() { say('There is no leaving. Try ls.', 'dim'); },
@@ -2061,7 +2099,7 @@
 
   /* ── Go ─────────────────────────────────────────────────────── */
   backdrop.start();
-  if (!lessMotion.matches) pond.arrive();
+  scene.sort();       /* the koi, unless the visitor's device asks for less motion */
   systemLight.addEventListener('change', paintTheme);
   decodes(document);
   terminal();
