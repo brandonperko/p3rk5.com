@@ -45,11 +45,11 @@
     const GAP = 30;             /* one dot per square this size */
     const CELL = GAP / 4;       /* the water is worked out on a finer grid; every fourth point is a dot */
     const SPEED = 0.25;         /* how fast waves travel; above 0.5 the sums run away */
-    const SHEEN = 0.75;         /* how brightly the lit side of a wave shows */
+    const SHEEN = 0.275;        /* how brightly the lit side of a wave shows */
     const LEAN = 22;            /* how far a dot sways on a slope */
     const NEAR = 105;           /* water: how far from the pointer the dots part and light up */
     const REACH = 115;          /* frost: how far from the pointer the glass is clear */
-    const FROSTS = 0.975;       /* frost: how much of a rubbed path is still clear a moment later */
+    const FROSTS = 0.967;       /* frost: how much of a rubbed path is still clear a moment later */
     const CALM = 0.008;         /* water flatter than this counts as still */
 
     let w = 0, h = 0, dpr = 1, scene = 'water';
@@ -97,7 +97,7 @@
       const far = Math.hypot(x1 - x0, y1 - y0);
       if (far < 0.5 || far > 260) return;
       const steps = Math.max(1, Math.ceil(far / CELL));
-      const amount = -0.009 * Math.min(1, far / CELL);
+      const amount = -0.006 * Math.min(1, far / CELL);
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
         press(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, amount, 4.5);
@@ -132,13 +132,13 @@
         let i = gy * W + 1;
         for (let gx = 1; gx < W - 1; gx++, i++) {
           const slope = (cur[i - 1] - cur[i + 1]) + (cur[i - W] - cur[i + W]);
-          data[i * 4 + 3] = slope > 0 ? Math.min(0.06, slope * SHEEN) * f : 0;
+          data[i * 4 + 3] = slope > 0 ? Math.min(0.022, slope * SHEEN) * f : 0;
         }
       }
       sheenCtx.putImageData(sheenImg, 0, 0);
       ctx.drawImage(sheen, -CELL / 2, -CELL / 2, W * CELL, rows * CELL);
       const on = ptr.glow > 0.004;
-      if (on) light(lamp.x, lamp.y, 165, hot, 0.03 * ptr.glow);
+      if (on) light(lamp.x, lamp.y, 165, hot, 0.011 * ptr.glow);
 
       /* The dots. One on flat water is plain. One on a wave sways with the slope and lights up.
          Those around the pointer part from it and light up, the nearest the most. */
@@ -159,9 +159,9 @@
             if (d2 < NEAR * NEAR) {
               const d = Math.sqrt(d2) || 1;
               const k = (1 - d / NEAR) * (1 - d / NEAR) * ptr.glow;
-              e += k * 0.4;
-              ox += (dx / d) * k * 4;
-              oy += (dy / d) * k * 4;
+              e += k * 0.3;
+              ox += (dx / d) * k * 2.5;
+              oy += (dy / d) * k * 2.5;
             }
           }
           if (e > 0.03) lit.push(x + ox, y + oy, Math.min(1, e));
@@ -171,7 +171,7 @@
       ctx.globalAlpha = 1;
       for (let n = 0; n < lit.length; n += 3) {
         const e = lit[n + 2];
-        ctx.fillStyle = `rgba(${hot}, ${((0.15 + 0.38 * e) * fadeAt(lit[n + 1])).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${hot}, ${((0.15 + 0.28 * e) * fadeAt(lit[n + 1])).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(lit[n], lit[n + 1], 0.85 + 1.5 * e, 0, TAU);
         ctx.fill();
@@ -212,7 +212,7 @@
       const far = Math.hypot(x1 - x0, y1 - y0);
       if (far < 0.5 || far > 260) return;
       const steps = Math.max(1, Math.ceil(far / (CELL * 2)));
-      const amount = 0.11 * Math.min(1, far / (CELL * 2));
+      const amount = 0.075 * Math.min(1, far / (CELL * 2));
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;
         press(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, amount, 6.5, 0.5);
@@ -237,14 +237,14 @@
       if (swell > 0) {
         const data = sheenImg.data;
         for (let gy = 1; gy < rows - 1; gy++) {
-          const f = fadeAt(gy * CELL) * 255 * 0.18;
+          const f = fadeAt(gy * CELL) * 255 * 0.055;
           let i = gy * W + 1;
           for (let gx = 1; gx < W - 1; gx++, i++) data[i * 4 + 3] = cur[i] * f;
         }
         sheenCtx.putImageData(sheenImg, 0, 0);
         ctx.drawImage(sheen, -CELL / 2, -CELL / 2, W * CELL, rows * CELL);
       }
-      if (on) light(lamp.x, lamp.y, 175, hot, 0.065 * ptr.glow);
+      if (on) light(lamp.x, lamp.y, 175, hot, 0.015 * ptr.glow);
       /* The frost on the glass: one speck to a point, whatever the screen. */
       if (grain) {
         const k = dpr >= 2 ? 2 : 1;
@@ -269,7 +269,7 @@
             const d2 = dx * dx + dy * dy;
             if (d2 < REACH * REACH) {
               const k = 1 - Math.sqrt(d2) / REACH;
-              e += k * k * ptr.glow;
+              e += k * k * 0.5 * ptr.glow;
             }
           }
           if (e > 0.03) { lit.push(x, y, Math.min(1, e)); continue; }
@@ -281,7 +281,7 @@
       ctx.globalAlpha = 1;
       for (let n = 0; n < lit.length; n += 3) {
         const e = lit[n + 2];
-        ctx.fillStyle = `rgba(${hot}, ${((0.12 + 0.32 * e) * fadeAt(lit[n + 1])).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${hot}, ${((0.12 + 0.17 * e) * fadeAt(lit[n + 1])).toFixed(3)})`;
         ctx.beginPath();
         ctx.arc(lit[n], lit[n + 1], 1.7 - 0.5 * Math.min(1, e * 3) + 1.3 * e, 0, TAU);
         ctx.fill();
@@ -354,7 +354,7 @@
         for (let gy = 0; gy < rows; gy++) {
           for (let gx = 0; gx < cols; gx++) {
             const edge = Math.min(gx, gy, cols - 1 - gx, rows - 1 - gy);
-            hold[gy * cols + gx] = edge < 8 ? 0.9 + 0.0095 * edge : 0.968;
+            hold[gy * cols + gx] = edge < 8 ? 0.888 + 0.0094 * edge : 0.955;
           }
         }
         sheen = document.createElement('canvas');
