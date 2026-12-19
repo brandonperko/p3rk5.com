@@ -5,6 +5,7 @@ The source of [p3rk5.com](https://p3rk5.com): one page, no build step.
 - `index.html`, `styles.css` and `script.js` are the whole page. The logo is drawn inside `index.html` and takes its colours from `styles.css`.
 - The page is one terminal. Each place (`stonefold`, `otto`, `code`, `privacy`) is a section in `index.html` that is printed under the prompt when its name is typed or tapped. With scripts off, every section shows, in order. To add a place, follow the note at the top of `<main>` in `index.html`.
 - Three koi swim behind the page, drawn by `script.js` on a layer of their own. Typing `koi` sends them off and calls them back, and a tap on empty screen feeds them. For anyone who asks for less motion they stay away unless asked for, and then hold still.
+- Typing `night` in the dark look stands a city behind the page, drawn by `script.js` on a layer of its own under the dots: the same city every time, in the page's own blue and green. Typed again, or after `home`, the lights go off. It is for the dark look only: typed in the light one it turns the page dark first, and it steps out whenever the page is light. For anyone who asks for less motion it holds still.
 - `favicon.svg`, `favicon-32.png` and `apple-touch-icon.png` are the site's icon. `og.png` is the picture shown when the address is shared.
 - `CNAME` tells GitHub Pages the site's address. `.nojekyll` tells it to serve the files as they are.
 

@@ -20,6 +20,8 @@
   --ripple-2: 78, 225, 193;
   /* How strongly the koi show (see #koi). */
   --koi: .26;
+  /* How strongly the night city shows (see #city). It is only ever seen in the dark look. */
+  --city: 1;
   --logo-prompt: #5c6b82;
   --icon-tile-a: #171c25;
   --icon-tile-b: #090b0f;
@@ -135,6 +137,21 @@ body::before {
   transform: translateZ(0);
 }
 #koi.in { opacity: var(--koi); }
+
+/* The night city (script.js makes this layer when a visitor types night, and draws on it). It lies
+   under the dots and the words, takes no clicks, and stands on the bottom edge of the window at
+   the size script.js drew it for. It fades in when night comes and out when it goes. */
+#city {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .9s ease;
+  transform: translateZ(0);
+}
+#city.in { opacity: var(--city); }
 
 .defs { position: absolute; }
 .screen { position: relative; z-index: 1; }
@@ -538,6 +555,6 @@ h2 {
 
 @media (prefers-reduced-motion: reduce) {
   .printed, .pulse, .cursor.blink { animation: none; }
-  .lg-prompt, #koi { transition: none; }
+  .lg-prompt, #koi, #city { transition: none; }
   .prompt:hover .lg-prompt, .prompt:focus-within .lg-prompt { translate: none; }
 }
