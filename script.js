@@ -24,6 +24,7 @@
   function paintTheme() {
     if (themeMeta) themeMeta.content = currentTheme() === 'light' ? '#f4f6f9' : '#090b0f';
     backdrop.repaint();
+    pond.repaint();
   }
   function setTheme(name) {
     root.dataset.theme = name;
@@ -411,6 +412,447 @@
     return { start, repaint };
   })();
 
+  /* ── The koi ────────────────────────────────────────────────────
+     Three koi swim behind the page from the start. Typing koi sends them off, and typing it again
+     calls them back. They are drawn the way Stonefold's sheep are: a white body with a pale edge,
+     the page's blue for patches and fins, and one green circle each. A body lies along the path its
+     nose has just swum, with a wave running down it that grows toward the tail.
+     They get a layer of their own between the dots and the words. It is taken away when they are
+     sent off, and nothing draws while the tab is out of sight. Nothing about them is kept: sent
+     off, they are back at the next visit.
+     For anyone who asks for less motion they are not there unless asked for, and then hold still. */
+  const pond = (() => {
+    const TAU = Math.PI * 2;
+    const LEN = 72, WMAX = 13.5;    /* a body's length and half its width, in the koi's own units */
+    const N = 36;                   /* the joints along its backbone */
+    /* Screen points to one of those units, in a wide window and on a phone: a koi is about 125
+       points from nose to tail in the one and about 95 in the other. */
+    const BIG = 1.2, SMALL = 0.9;
+    const BANK = 95;                /* how near an edge a koi comes before it turns back */
+    /* A pellet lands no nearer an edge than this. Any nearer and a koi, which can't turn on the
+       spot, has no room to come round to it and noses along the edge instead. */
+    const SHORE = 60;
+    const STALE = 120;              /* seconds until a pellet nobody ate is gone */
+    const TS = [0, 0.015, 0.05, 0.11, 0.19, 0.27, 0.4, 0.55, 0.7, 0.85, 1];
+    const TAIL = 'M-5 -3C4 -5 14 -10 24 -15C30 -18 35 -14 32 -9C30 -5 26 -2 23 0' +
+                 'C26 2 30 5 32 9C35 14 30 18 24 15C14 10 4 5 -5 3Z';
+    /* marks: [how far along the body, side from -1 to 1, rx, ry, colour] */
+    const SPECS = [
+      { body: 'wool', fins: 'blue', eye: 'wool', barbel: 'blue', dorsal: false,
+        marks: [[0.1, 0, 10, 11, 'blue'], [0.48, -0.5, 11, 8, 'blue'], [0.8, 0.5, 7, 5, 'blue'], [0.3, 0.55, 5, 5, 'mint']] },
+      { body: 'wool', fins: 'blue', eye: 'blue', barbel: 'blue', dorsal: true,
+        marks: [[0.21, 0, 5.5, 5.5, 'mint']] },
+      { body: 'blue', fins: 'wool', eye: 'wool', barbel: 'blue', dorsal: false,
+        marks: [[0.42, 0.45, 11, 8, 'wool'], [0.74, -0.4, 7, 6, 'wool'], [0.2, -0.5, 5, 5, 'mint']] },
+    ];
+    /* Where each one starts, as a share of the window; the way it faces; what sets its wandering apart. */
+    const STARTS = [[0.29, 0.31, 0.4, 1.3], [0.73, 0.4, 2.7, 4.1], [0.5, 0.74, -1.1, 7.7]];
+    /* The colours, taken from the page's own (see readTheme). */
+    const ink = { wool: '#ffffff', blue: '#6d9bff', mint: '#4ee1c1', edge: '#c5d7ff' };
+
+    let canvas = null, ctx = null, tail = null;
+    let W = 0, H = 0, scale = BIG, bank = BANK, shore = SHORE;   /* the window, in the koi's units */
+    let fish = [], pellets = [], ripples = [];
+    let time = 0, frame = 0, last = 0, leaving = 0;
+
+    const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+    function halfWidth(t) {
+      const tm = 0.27, tail = 0.26;
+      if (t < tm) {
+        const u = (tm - t) / tm;
+        return WMAX * Math.sqrt(Math.max(0, 1 - u * u));
+      }
+      const u = (t - tm) / (1 - tm);
+      return WMAX * (1 - (1 - tail) * Math.pow(u, 1.2));
+    }
+
+    function makeFish(spec, x, y, a, seed) {
+      const trail = [];
+      for (let d = 2; d <= LEN + 40; d += 2) trail.push({ x: x - Math.cos(a) * d, y: y - Math.sin(a) * d });
+      return { ...spec, x, y, a, seed, trail, turn: 0, speed: 28, phase: seed * 3, wag: 1, P: [], T: [] };
+    }
+
+    function turnTo(want, a) {
+      let d = (want - a) % TAU;
+      if (d > Math.PI) d -= TAU;
+      if (d < -Math.PI) d += TAU;
+      return d;
+    }
+
+    function steer(f, dt) {
+      /* wander */
+      let turn = (Math.sin(time * 0.37 + f.seed) + Math.sin(time * 0.19 + f.seed * 2.3)) * 0.38;
+      let boost = 1;
+
+      /* a pellet, if there is one */
+      let best = null, bd = Infinity;
+      for (const p of pellets) {
+        const d = Math.hypot(p.x - f.x, p.y - f.y);
+        if (p.age > 0.35 && d < bd) { bd = d; best = p; }
+      }
+      if (best) {
+        turn = turnTo(Math.atan2(best.y - f.y, best.x - f.x), f.a) * 3.2;
+        boost = 1.7;
+        if (bd < 9) {
+          best.eaten = true;
+          ripples.push({ x: best.x, y: best.y, age: 0 });
+        }
+      } else {
+        /* keep a little room from the others */
+        for (const g of fish) {
+          if (g === f) continue;
+          for (const back of [0, 36]) {
+            const mx = g.x - Math.cos(g.a) * back, my = g.y - Math.sin(g.a) * back;
+            const d = Math.hypot(f.x - mx, f.y - my);
+            if (d < 80 && d > 0.01) turn += turnTo(Math.atan2(f.y - my, f.x - mx), f.a) * (80 - d) / 80 * 1.4;
+          }
+        }
+      }
+
+      /* the banks: the edges of the window */
+      const m = bank;
+      let wx = 0, wy = 0;
+      if (f.x < m) wx += (m - f.x) / m;
+      if (f.x > W - m) wx -= (f.x - (W - m)) / m;
+      if (f.y < m) wy += (m - f.y) / m;
+      if (f.y > H - m) wy -= (f.y - (H - m)) / m;
+      if (wx || wy) {
+        const want = Math.atan2(Math.sin(f.a) + wy * 2.5, Math.cos(f.a) + wx * 2.5 + 0.001);
+        turn += turnTo(want, f.a) * (best ? 1.2 : 3);
+      }
+
+      /* no tighter than a gentle curve, so the body never folds up; a little tighter right at a bank */
+      const most = f.speed / (Math.hypot(wx, wy) > 0.55 ? 27 : 40);
+      turn = within(turn, -most, most);
+      f.turn += (turn - f.turn) * Math.min(1, dt * 4);
+      const cruise = (27 + 7 * Math.sin(time * 0.23 + f.seed * 1.7)) * boost;
+      f.speed += (cruise - f.speed) * Math.min(1, dt * 2);
+
+      /* It never leaves the window. If the window has just shrunk and left it outside, it may come
+         back in but go no further out. */
+      f.a += f.turn * dt;
+      f.x = within(f.x + Math.cos(f.a) * f.speed * dt, Math.min(12, f.x), Math.max(W - 12, f.x));
+      f.y = within(f.y + Math.sin(f.a) * f.speed * dt, Math.min(12, f.y), Math.max(H - 12, f.y));
+      f.phase += dt * (3.2 + f.speed * 0.11);
+
+      const head = f.trail[0];
+      if (Math.hypot(f.x - head.x, f.y - head.y) >= 2) {
+        f.trail.unshift({ x: f.x, y: f.y });
+        if (f.trail.length > 70) f.trail.pop();
+      }
+    }
+
+    /* Where the backbone is now: N + 1 points from the nose to the tail, and the way each one faces. */
+    function bend(f) {
+      const step = LEN / N;
+      const P = [[f.x, f.y]];
+      let cx = f.x, cy = f.y, k = 0;
+      for (let i = 1; i <= N; i++) {
+        let left = step;
+        while (k < f.trail.length) {
+          const q = f.trail[k];
+          const dx = q.x - cx, dy = q.y - cy, d = Math.hypot(dx, dy);
+          if (d >= left) { cx += dx / d * left; cy += dy / d * left; left = 0; break; }
+          left -= d; cx = q.x; cy = q.y; k++;
+        }
+        if (left > 0) { cx -= Math.cos(f.a) * left; cy -= Math.sin(f.a) * left; }
+        P.push([cx, cy]);
+      }
+      const facing = (pts) => pts.map((p, i) => {
+        const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, N)];
+        const dx = a[0] - b[0], dy = a[1] - b[1], d = Math.hypot(dx, dy) || 1;
+        return [dx / d, dy / d];
+      });
+      const T0 = facing(P);
+      const wag = 0.75 + f.speed / 120;
+      for (let i = 0; i <= N; i++) {
+        const t = i / N;
+        const amp = (1.1 + 6.4 * Math.pow(t, 1.6)) * wag * Math.sin(f.phase - TAU * 0.9 * t);
+        P[i] = [P[i][0] - T0[i][1] * amp, P[i][1] + T0[i][0] * amp];
+      }
+      f.P = P;
+      f.T = facing(P);
+      f.wag = wag;
+    }
+
+    function tick(dt) {
+      time += dt;
+      for (const p of pellets) p.age += dt;
+      for (const r of ripples) r.age += dt;
+      for (const f of fish) steer(f, dt);
+      pellets = pellets.filter((p) => !p.eaten && p.age < STALE);
+      ripples = ripples.filter((r) => r.age < 0.9);
+    }
+
+    function smooth(path, pts, closed) {
+      const k = pts.length;
+      path.moveTo(pts[0][0], pts[0][1]);
+      const at = (i) => (closed ? pts[(i + k) % k] : pts[within(i, 0, k - 1)]);
+      for (let i = 0; i < (closed ? k : k - 1); i++) {
+        const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+        path.bezierCurveTo(p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
+                           p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6, p2[0], p2[1]);
+      }
+      if (closed) path.closePath();
+    }
+
+    function drawFish(f) {
+      bend(f);
+      const spot = (t) => {
+        const s = Math.min(t * N, N - 1e-6), i = Math.floor(s), u = s - i;
+        const p = [f.P[i][0] + (f.P[i + 1][0] - f.P[i][0]) * u, f.P[i][1] + (f.P[i + 1][1] - f.P[i][1]) * u];
+        let fx = f.T[i][0] + (f.T[i + 1][0] - f.T[i][0]) * u, fy = f.T[i][1] + (f.T[i + 1][1] - f.T[i][1]) * u;
+        const d = Math.hypot(fx, fy) || 1;
+        fx /= d; fy /= d;
+        return { p, fx, fy, nx: -fy, ny: fx };
+      };
+      const off = (t, side, back = 0) => {
+        const q = spot(t);
+        return [q.p[0] + q.nx * side - q.fx * back, q.p[1] + q.ny * side - q.fy * back];
+      };
+      /* Anything white gets the pale edge, so it shows on a light page too. */
+      const edged = (colour) => {
+        ctx.fillStyle = ink[colour];
+        ctx.strokeStyle = ink.edge;
+        ctx.lineWidth = 1.5;
+        return colour === 'wool';
+      };
+
+      /* the tail, behind the body */
+      const end = spot(1);
+      const swish = 0.28 * f.wag * Math.cos(f.phase - TAU * 0.9);
+      ctx.save();
+      ctx.translate(end.p[0], end.p[1]);
+      ctx.rotate(Math.atan2(-end.fy, -end.fx) - swish);
+      ctx.scale(0.9, 0.9);
+      const finEdge = edged(f.fins);
+      ctx.fill(tail);
+      if (finEdge) ctx.stroke(tail);
+      ctx.restore();
+
+      /* the fins: the sheep's ear, twice over */
+      for (const [t, reach, back, rx, ry, sweep] of [[0.3, 5.5, 4, 11, 5.5, 38], [0.64, 2.5, 2, 6.5, 3.2, 50]]) {
+        for (const s of [1, -1]) {
+          const c = off(t, s * (halfWidth(t) + reach), back);
+          const q = spot(t);
+          const a = sweep * Math.PI / 180 + 0.16 * Math.sin(f.phase * 0.5 + (s > 0 ? 0 : Math.PI));
+          const dx = q.nx * s * Math.cos(a) - q.fx * Math.sin(a), dy = q.ny * s * Math.cos(a) - q.fy * Math.sin(a);
+          ctx.beginPath();
+          ctx.ellipse(c[0], c[1], rx, ry, Math.atan2(dy, dx), 0, TAU);
+          edged(f.fins);
+          ctx.fill();
+          if (finEdge) ctx.stroke();
+        }
+      }
+
+      /* whiskers */
+      ctx.strokeStyle = ink[f.barbel];
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      for (const s of [1, -1]) {
+        const a = off(0.012, s * 3), c = off(0, s * 4, -4), b = off(0, s * 7.5, -6);
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.quadraticCurveTo(c[0], c[1], b[0], b[1]);
+        ctx.stroke();
+      }
+
+      /* the body */
+      const outline = TS.map((t) => off(t, halfWidth(t)))
+        .concat(TS.slice(1).reverse().map((t) => off(t, -halfWidth(t))));
+      const body = new Path2D();
+      smooth(body, outline, true);
+      const bodyEdge = edged(f.body);
+      ctx.fill(body);
+      if (bodyEdge) ctx.stroke(body);
+
+      /* its marks, kept inside the body */
+      ctx.save();
+      ctx.clip(body);
+      for (const [t, side, rx, ry, colour] of f.marks) {
+        const c = off(t, side * halfWidth(t));
+        const q = spot(t);
+        ctx.beginPath();
+        ctx.ellipse(c[0], c[1], rx, ry, Math.atan2(q.fy, q.fx), 0, TAU);
+        ctx.fillStyle = ink[colour];
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (f.dorsal) {
+        const line = new Path2D();
+        smooth(line, [0.36, 0.45, 0.54, 0.63, 0.72].map((t) => off(t, 0)), false);
+        ctx.strokeStyle = ink[f.fins];
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = 'round';
+        ctx.stroke(line);
+      }
+
+      ctx.fillStyle = ink[f.eye];
+      for (const s of [1, -1]) {
+        const c = off(0.1, s * halfWidth(0.1) * 0.62);
+        ctx.beginPath();
+        ctx.arc(c[0], c[1], 2, 0, TAU);
+        ctx.fill();
+      }
+    }
+
+    function draw() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, W, H);
+
+      /* a pellet, and the ring where one landed or was eaten */
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = ink.mint;
+      for (const r of ripples) {
+        const u = r.age / 0.9;
+        ctx.globalAlpha = 0.7 * (1 - u);
+        ctx.beginPath();
+        ctx.arc(r.x, r.y, 4 + 24 * u, 0, TAU);
+        ctx.stroke();
+      }
+      ctx.fillStyle = ink.mint;
+      for (const p of pellets) {
+        ctx.globalAlpha = Math.min(1, (STALE - p.age) / 2);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3.5 * Math.min(1, p.age * 6 + 0.3), 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      for (const f of fish) drawFish(f);
+    }
+
+    /* The page's blue and green, whichever look is on. */
+    function readTheme() {
+      const cs = getComputedStyle(root);
+      const read = (name, or) => {
+        ctx.fillStyle = or;
+        ctx.fillStyle = cs.getPropertyValue(name).trim();   /* the canvas hands a colour back as #rrggbb */
+        return /^#[0-9a-f]{6}$/.test(ctx.fillStyle) ? ctx.fillStyle : or;
+      };
+      ink.blue = read('--accent', '#6d9bff');
+      ink.mint = read('--accent-2', '#4ee1c1');
+      /* The pale edge: 40% of the blue in white, as round the sheep's wool. */
+      ink.edge = '#' + [1, 3, 5].map((i) => {
+        const v = parseInt(ink.blue.slice(i, i + 2), 16);
+        return Math.round(255 - (255 - v) * 0.4).toString(16).padStart(2, '0');
+      }).join('');
+    }
+
+    /* The pond is the window. A koi stays one size whatever the window's: smaller on a phone. */
+    function fit() {
+      const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      scale = w < 700 || h < 500 ? SMALL : BIG;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+      W = w / scale;
+      H = h / scale;
+      bank = Math.min(BANK, Math.min(W, H) * 0.3);
+      shore = Math.min(SHORE, Math.min(W, H) / 4);
+      /* A koi left far outside a window that has just shrunk is set back inside, body and all.
+         One left just outside swims back by itself. */
+      for (const f of fish) {
+        const dx = f.x > W - 12 + bank ? W - 12 - f.x : 0, dy = f.y > H - 12 + bank ? H - 12 - f.y : 0;
+        if (!dx && !dy) continue;
+        f.x += dx;
+        f.y += dy;
+        for (const q of f.trail) { q.x += dx; q.y += dy; }
+      }
+      for (const p of pellets) {
+        p.x = within(p.x, shore, W - shore);
+        p.y = within(p.y, shore, H - shore);
+      }
+      draw();
+    }
+
+    function loop(ms) {
+      frame = requestAnimationFrame(loop);
+      const now = ms / 1000;
+      /* About sixty frames a second is plenty, on a screen that could show twice that. */
+      if (last && now - last < 0.014) return;
+      const dt = Math.min(0.05, last ? now - last : 0.016);
+      last = now;
+      tick(dt);
+      draw();
+    }
+    /* Swim while there is someone to see it, and they haven't asked for less motion. */
+    function swim() {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (!canvas || document.hidden || lessMotion.matches) return;
+      last = 0;
+      frame = requestAnimationFrame(loop);
+    }
+
+    function arrive() {
+      if (leaving) {              /* called back while on their way out */
+        clearTimeout(leaving);
+        leaving = 0;
+      }
+      if (!canvas) {
+        canvas = document.createElement('canvas');
+        canvas.id = 'koi';
+        canvas.setAttribute('aria-hidden', 'true');
+        ctx = canvas.getContext('2d');
+        tail = tail || new Path2D(TAIL);
+        $('#grid').after(canvas);
+        readTheme();
+        fit();
+        time = Math.random() * 600;
+        fish = SPECS.map((spec, i) => {
+          const [x, y, a, seed] = STARTS[i];
+          return makeFish(spec, x * W, y * H, a, seed);
+        });
+        for (let i = 0; i < 240; i++) tick(1 / 30);   /* start mid-swim, not in three straight lines */
+        draw();
+        window.addEventListener('resize', fit);
+        document.addEventListener('visibilitychange', swim);
+        lessMotion.addEventListener('change', swim);
+        void canvas.offsetWidth;    /* so they fade in from nothing */
+      }
+      canvas.classList.add('in');
+      swim();
+    }
+    /* They fade out, and then their layer is taken away. */
+    function leave() {
+      if (!canvas || leaving) return;
+      canvas.classList.remove('in');
+      leaving = setTimeout(() => {
+        leaving = 0;
+        window.removeEventListener('resize', fit);
+        document.removeEventListener('visibilitychange', swim);
+        lessMotion.removeEventListener('change', swim);
+        canvas.remove();
+        canvas = ctx = null;
+        swim();
+        fish = [];
+        pellets = [];
+        ripples = [];
+      }, lessMotion.matches ? 0 : 700);
+    }
+    const here = () => Boolean(canvas) && !leaving;
+
+    /* A pellet dropped at this place in the window. All three race for it. */
+    function feed(x, y) {
+      if (!here() || lessMotion.matches) return;
+      const at = { x: within(x / scale, shore, W - shore), y: within(y / scale, shore, H - shore), age: 0 };
+      if (pellets.length < 12) pellets.push(at);
+      ripples.push({ x: at.x, y: at.y, age: 0 });
+    }
+    /* After the theme changes: the same koi in the other colours. */
+    function repaint() {
+      if (!canvas) return;
+      readTheme();
+      draw();
+    }
+
+    return { arrive, leave, here, feed, repaint };
+  })();
+
   /* ── Letters that decode themselves ─────────────────────────── */
   const GLYPHS = '01<>/\\[]{}#$%&*+=_';
   function scramble(el, ms = 800) {
@@ -453,6 +895,7 @@
   const EXTRAS = [
     ['ls', 'every place on this site'],
     ['theme', 'flip light and dark'],
+    ['koi', 'send the koi off, or call them back'],
     ['clear', 'wipe the screen'],
     ['home', 'back to the start'],
   ];
@@ -555,6 +998,20 @@
       home() {
         intro.hidden = false;
         return wipe();
+      },
+      /* The koi are there from the start. This sends them off, and calls them back. */
+      koi() {
+        if (pond.here()) {
+          pond.leave();
+          say('0 koi · 0 cookies', 'ok');
+          say('Type koi to call them back.', 'dim');
+          return;
+        }
+        pond.arrive();
+        say('3 koi · 0 cookies', 'ok');
+        say(lessMotion.matches
+          ? 'Holding still, as your device asks for less motion. Type koi again to send them off.'
+          : 'Tap an empty spot to feed them. Type koi again to send them off.', 'dim');
       },
       sudo() { say('Nice try.', 'err'); },
       exit() { say('There is no leaving. Try ls.', 'dim'); },
@@ -707,11 +1164,12 @@
         if (finePointer.matches) input.focus({ preventScroll: true });
         return;
       }
-      /* With a mouse, a click on empty screen puts the cursor in the prompt, as a terminal would.
-         Not on a phone, where it would throw the keyboard up at every touch. */
-      if (finePointer.matches && !target.closest('a, button, input, pre') && !String(window.getSelection())) {
-        input.focus({ preventScroll: true });
-      }
+      if (target.closest('a, button, input, pre') || String(window.getSelection())) return;
+      /* A click or tap on empty screen drops a pellet for the koi, if they are there. */
+      if (!target.closest('.keys')) pond.feed(e.clientX, e.clientY);
+      /* With a mouse it also puts the cursor in the prompt, as a terminal would. Not on a phone,
+         where it would throw the keyboard up at every touch. */
+      if (finePointer.matches) input.focus({ preventScroll: true });
     });
     /* Start typing anywhere and it goes to the prompt. */
     document.addEventListener('keydown', (e) => {
@@ -764,6 +1222,7 @@
 
   /* ── Go ─────────────────────────────────────────────────────── */
   backdrop.start();
+  if (!lessMotion.matches) pond.arrive();
   systemLight.addEventListener('change', paintTheme);
   decodes(document);
   terminal();

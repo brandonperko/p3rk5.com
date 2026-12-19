@@ -18,6 +18,8 @@
   --dot: rgba(255, 255, 255, .15);
   --ripple: 109, 155, 255;
   --ripple-2: 78, 225, 193;
+  /* How strongly the koi show (see #koi). */
+  --koi: .26;
   --logo-prompt: #5c6b82;
   --icon-tile-a: #171c25;
   --icon-tile-b: #090b0f;
@@ -46,6 +48,7 @@
     --dot: rgba(12, 22, 44, .14);
     --ripple: 44, 91, 220;
     --ripple-2: 10, 143, 121;
+    --koi: .4;
     --logo-prompt: #9aa3b2;
     --icon-tile-a: #ffffff;
     --icon-tile-b: #e9edf3;
@@ -69,6 +72,7 @@
   --dot: rgba(12, 22, 44, .14);
   --ripple: 44, 91, 220;
   --ripple-2: 10, 143, 121;
+  --koi: .4;
   --logo-prompt: #9aa3b2;
   --icon-tile-a: #ffffff;
   --icon-tile-b: #e9edf3;
@@ -114,6 +118,23 @@ body::before {
      drawing itself, not through a CSS mask, which Safari can stop repainting. */
   transform: translateZ(0);
 }
+
+/* The koi (script.js makes this layer and draws them on it; typing koi sends them off and calls
+   them back). It lies over the dots and under the words, takes no clicks, and is turned down so
+   that words with a koi under them stay easy to read. It fades in when they come and out when
+   they go. */
+#koi {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .6s ease;
+  transform: translateZ(0);
+}
+#koi.in { opacity: var(--koi); }
 
 .defs { position: absolute; }
 .screen { position: relative; z-index: 1; }
@@ -517,6 +538,6 @@ h2 {
 
 @media (prefers-reduced-motion: reduce) {
   .printed, .pulse, .cursor.blink { animation: none; }
-  .lg-prompt { transition: none; }
+  .lg-prompt, #koi { transition: none; }
   .prompt:hover .lg-prompt, .prompt:focus-within .lg-prompt { translate: none; }
 }
