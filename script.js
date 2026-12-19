@@ -26,6 +26,7 @@
     backdrop.repaint();
     pond.repaint();
     city.repaint();
+    cover.repaint();  /* ice and lily pads are for the light look only */
     scene.sort();     /* the city steps out for the light look, and the koi take its place */
   }
   function setTheme(name) {
@@ -455,6 +456,7 @@
     let canvas = null, ctx = null, tail = null;
     let W = 0, H = 0, scale = BIG, bank = BANK, shore = SHORE;   /* the window, in the koi's units */
     let fish = [], pellets = [], ripples = [];
+    let lid = null;                 /* what lies on the pond, if anything (see under) */
     let time = 0, frame = 0, last = 0, leaving = 0;
     let sized = '', watch = null;   /* what the layer was last fitted to, and what watches its box */
 
@@ -725,6 +727,7 @@
       ctx.globalAlpha = 1;
 
       for (const f of fish) drawFish(f);
+      if (lid) lid(ctx, fish, scale);
     }
 
     /* The page's blue and green, whichever look is on. */
@@ -859,12 +862,19 @@
     }
     const here = () => Boolean(canvas) && !leaving;
 
-    /* A pellet dropped at this place in the window. All three race for it. */
+    /* Where a pellet dropped at this place in the window would land: never right at the bank. */
+    function landing(x, y) {
+      if (!here()) return { x, y };
+      return { x: within(x / scale, shore, W - shore) * scale, y: within(y / scale, shore, H - shore) * scale };
+    }
+    /* A pellet dropped at this place in the window. All three race for it. Says where it landed. */
     function feed(x, y) {
       if (!here() || lessMotion.matches) return;
-      const at = { x: within(x / scale, shore, W - shore), y: within(y / scale, shore, H - shore), age: 0 };
+      const spot = landing(x, y);
+      const at = { x: spot.x / scale, y: spot.y / scale, age: 0 };
       if (pellets.length < 12) pellets.push(at);
       ripples.push({ x: at.x, y: at.y, age: 0 });
+      return spot;
     }
     /* After the theme changes: the same koi in the other colours. */
     function repaint() {
@@ -878,7 +888,14 @@
       repaint();
     }
 
-    return { arrive, leave, here, feed, repaint };
+    /* Something lying on the pond (ice, lily pads: see cover) gets the last word on every frame:
+       it is handed the layer once the koi are drawn, to hide the koi it covers. */
+    function under(cover) {
+      lid = cover;
+      draw();
+    }
+
+    return { arrive, leave, here, landing, feed, repaint, under };
   })();
 
   /* ── Letters that decode themselves ─────────────────────────── */
@@ -1703,6 +1720,793 @@
     return { arrive, leave, here, repaint };
   })();
 
+  /* ── On the pond ────────────────────────────────────────────────
+     Two things a visitor can lay on the pond in the light look (Frost), one at a time, by typing
+     its name. Neither is in help or on a key: a visitor finds them or doesn't.
+     ice: thin ice grows in from the right and bottom edges of the window and comes to rest clear
+     of the first words. A koi under it is a soft shadow. A tap cracks a hole, which freezes over
+     again.
+     lily: lily pads and a few blossoms drift in loose groups to the right. A koi under a pad is
+     out of sight. A tap on the water sends a ripple out that nudges the pads, and a tap on a pad
+     dips it.
+     Both lie on a layer of their own over the koi and under the words. They belong to the light
+     look only: typed in the dark one they bring the light, and they step out whenever the page is
+     dark. Typed again, or after home, they go; clear leaves them. The same ice and the same pads
+     every time, and nothing about them is kept.
+     For anyone who asks for less motion they come whole, hold still and answer no taps. */
+  const cover = (() => {
+    const TAU = Math.PI * 2;
+    const WHITE = [255, 255, 255];
+    const GROW = 10, MELT = 2.2;      /* seconds for the ice to come in, and to go */
+    const BLOOM = 1.2, WILT = 0.8;    /* seconds for the pads to come, and to go */
+    const HEAL = 20;                  /* seconds for a hole in the ice to freeze over */
+    const RIPPLE = 1.7;               /* seconds a ripple lasts */
+    const VEIL = 0.46;                /* how white the ice is over the page */
+    /* A koi under the ice, before its own layer and the ice over it turn it down to a pale shadow. */
+    const SHADE = 'rgb(17, 42, 96)';
+    /* Where the ice comes to rest: a line from the top edge round to the left edge, as shares of
+       the window. In a wide window, and on a phone. */
+    const REST = [[0.66, -0.03], [0.63, 0.1], [0.665, 0.24], [0.64, 0.38], [0.6, 0.52], [0.55, 0.63],
+      [0.47, 0.71], [0.36, 0.77], [0.24, 0.82], [0.12, 0.865], [-0.03, 0.89]];
+    const REST_SMALL = [[0.86, -0.03], [0.81, 0.1], [0.86, 0.22], [0.8, 0.34], [0.72, 0.44], [0.58, 0.52],
+      [0.4, 0.58], [0.22, 0.62], [0.08, 0.66], [-0.05, 0.68]];
+    /* A hole's outline: eight unequal sides, as ice breaks. Degrees round, and how far out. */
+    const BREAK = [[10, 1], [52, 0.92], [118, 1.05], [160, 0.85], [215, 1], [262, 0.95], [300, 0.8], [338, 1.08]];
+    /* A koi's shadow is its own shape laid down this many times a few points apart, which blurs it. */
+    const BLUR = [[0, 0]];
+    for (let i = 0; i < 6; i++) {
+      BLUR.push([Math.cos(i * TAU / 6) * 2.2, Math.sin(i * TAU / 6) * 2.2]);
+      BLUR.push([Math.cos((i + 0.5) * TAU / 6) * 4.2, Math.sin((i + 0.5) * TAU / 6) * 4.2]);
+    }
+
+    let canvas = null, ctx = null;
+    let wanted = '';                  /* what the visitor asked for: 'ice', 'lily' or nothing */
+    let kind = '';                    /* what is on the pond now, coming or going */
+    let at = 0, goal = 0;             /* how far in it is, from 0 to 1, and where it is headed */
+    let w = 0, h = 0, deep = 0, dpr = 1, small = false;
+    let frame = 0, last = 0, clock = 0;
+    let blue = [44, 91, 220], teal = [10, 143, 121], page = '#f4f6f9';
+    /* ice: the line it rests at and where each point of it set out from, its lines as a picture,
+       the sheet as it is now, the holes, and the shape the koi are hidden by */
+    let rim = [], from = [], needles = null, sheet = [], holes = [], lid = null, cracked = 0;
+    const spares = [];                /* scraps of canvas for the koi's shadows */
+    /* lily: the pads, the ripples, and the shapes the koi are hidden by */
+    let pads = [], rings = [], shapes = [];
+    /* The tallest the window has been at the width it has now, as the city keeps and for the same
+       reason: a phone's window shrinks while its keyboard is up and as Safari's bars come and go,
+       and the pond is laid out for the whole of it. */
+    let seenW = window.innerWidth, seenH = window.innerHeight;
+    window.addEventListener('resize', () => {
+      if (window.innerWidth !== seenW) {
+        seenW = window.innerWidth;
+        seenH = window.innerHeight;
+      } else seenH = Math.max(seenH, window.innerHeight);
+    });
+
+    function dice(seed) {
+      let a = seed >>> 0;
+      return () => {
+        a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    const unit = (v) => Math.max(0, Math.min(1, v));
+    const smooth = (a, b, x) => { const t = unit((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+    const mix = (a, b, t) => [0, 1, 2].map((i) => Math.round(a[i] + (b[i] - a[i]) * t));
+    const rgba = (c, a) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${unit(a).toFixed(3)})`;
+    /* Add a closed outline to a path. */
+    const trace = (path, pts) => {
+      pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      path.closePath();
+      return path;
+    };
+    /* Whether a point lies inside an outline. */
+    const inside = (pts, x, y) => {
+      let hit = false;
+      for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+        const a = pts[i], b = pts[j];
+        if ((a[1] > y) !== (b[1] > y) && x < a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])) hit = !hit;
+      }
+      return hit;
+    };
+
+    function readTheme() {
+      const cs = getComputedStyle(root);
+      const three = (name, or) => {
+        const p = cs.getPropertyValue(name).split(',').map(Number);
+        return p.length === 3 && p.every(Number.isFinite) ? p : or;
+      };
+      blue = three('--ripple', blue);
+      teal = three('--ripple-2', teal);
+      page = cs.getPropertyValue('--bg').trim() || page;
+    }
+
+    /* ── Ice ── */
+
+    function layIce() {
+      const r = dice(7341);
+      const guide = (small ? REST_SMALL : REST).map(([a, b]) => [a * w, b * h]);
+      const along = (i, t) => {
+        const p0 = guide[Math.max(i - 1, 0)], p1 = guide[i], p2 = guide[i + 1], p3 = guide[Math.min(i + 2, guide.length - 1)];
+        return [0, 1].map((k) => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t +
+          (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t));
+      };
+      const line = [];
+      for (let i = 0; i < guide.length - 1; i++) {
+        const far = Math.hypot(guide[i + 1][0] - guide[i][0], guide[i + 1][1] - guide[i][1]);
+        const n = Math.max(2, Math.round(far / 17));
+        for (let s = 0; s < n; s++) line.push(along(i, s / n));
+      }
+      line.push(guide[guide.length - 1]);
+      /* The line is ragged, as an edge of ice is. */
+      const ph = [r() * TAU, r() * TAU];
+      rim = line.map((p, i) => {
+        const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1;
+        const k = (10 * Math.sin(i * 0.19 + ph[0]) + 6 * Math.sin(i * 0.47 + ph[1]) + (r() - 0.5) * 9) * (small ? 0.6 : 1);
+        return [p[0] - dy / d * k, p[1] + dx / d * k];
+      });
+      /* Each point of it sets out from the window's edge: the right edge for the top of the line,
+         the bottom edge for the end of it. */
+      from = rim.map((p, i) => {
+        const k = smooth(0.36, 0.6, i / (rim.length - 1));
+        return [p[0] + (w + 30 - p[0]) * (1 - k), p[1] + (deep + 30 - p[1]) * k];
+      });
+
+      /* The lines in the ice: long needles grown in from the edges, some feathered, fading toward
+         their tips. Drawn once, and shown wherever the ice has got to. */
+      needles = document.createElement('canvas');
+      needles.width = canvas.width;
+      needles.height = canvas.height;
+      const nx = needles.getContext('2d');
+      nx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      nx.lineCap = 'round';
+      const seg = (x0, y0, x1, y1) => { nx.beginPath(); nx.moveTo(x0, y0); nx.lineTo(x1, y1); nx.stroke(); };
+      const needle = (x, y, ang, len, a0, feather) => {
+        const col = mix(blue, teal, r() * 0.4);
+        const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
+        const fade = nx.createLinearGradient(x, y, ex, ey);
+        fade.addColorStop(0, rgba(col, a0));
+        fade.addColorStop(0.6, rgba(col, a0 * 0.7));
+        fade.addColorStop(1, rgba(col, 0));
+        nx.strokeStyle = fade;
+        nx.lineWidth = 1;
+        seg(x, y, ex, ey);
+        if (!feather) return;
+        let d = 14 + r() * 18, side = r() < 0.5 ? 1 : -1;
+        while (d < len * 0.9) {
+          const t = d / len;
+          const bl = (8 + 0.2 * len * (1 - t)) * (0.5 + 0.7 * r());
+          const bx = x + Math.cos(ang) * d, by = y + Math.sin(ang) * d, ba = ang + side * Math.PI / 3;
+          nx.strokeStyle = rgba(col, a0 * 0.6 * (1 - 0.75 * t));
+          nx.lineWidth = 0.8;
+          seg(bx, by, bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
+          side = -side;
+          d += 9 + r() * 14;
+        }
+      };
+      const reach = small ? 0.5 : 1;
+      for (let y = -10; y < h + 10; y += 46 + r() * 48) {
+        needle(w + 4, y, Math.PI + (r() - 0.5), (120 + r() * 250) * reach, 0.25, r() < 0.65);
+      }
+      for (let x = w * 0.05; x < w; x += 54 + r() * 58) {
+        const far = (0.6 + 0.5 * (x / w)) * (small ? 0.7 : 1);
+        needle(x, deep + 4, -Math.PI / 2 + (r() - 0.5) * 1.1, (110 + r() * 180) * far + deep - h, 0.25, r() < 0.65);
+      }
+      for (let x = w * 0.68; x < w; x += 62 + r() * 64) {
+        needle(x, -4, Math.PI / 2 + (r() - 0.5), (80 + r() * 190) * reach, 0.24, r() < 0.6);
+      }
+      const lean = r() * TAU;
+      for (let i = 0; i < (small ? 4 : 7); i++) {
+        needle(w * (0.62 + 0.38 * r()), h * r(), lean + Math.floor(r() * 6) * Math.PI / 3 + (r() - 0.5) * 0.15,
+          (70 + r() * 110) * (small ? 0.6 : 1), 0.15, r() < 0.4);
+      }
+      /* A hole the new sheet no longer covers is gone. */
+      const whole = rim.concat([[-40, deep + 40], [w + 40, deep + 40], [w + 40, -40]]);
+      holes = holes.filter((o) => inside(whole, o.x, o.y));
+    }
+
+    /* A hole: how far it has frozen over, how far it has sprung open, how much of it is still
+       open water, and its outline at a size. */
+    const mended = (o) => unit((o.age - 0.4) / HEAL);
+    const sprung = (o) => 0.55 + 0.45 * (1 - Math.pow(1 - unit(o.age / 0.22), 2));
+    const gape = (o) => 1 - Math.pow(mended(o), 1.4);
+    const outline = (o, s) => o.pts.map((p) => [o.x + p[0] * s, o.y + p[1] * s]);
+
+    /* Break a hole in the ice at this place. Says whether the ice broke. */
+    function crack(x, y) {
+      if (!inside(sheet, x, y)) return false;
+      /* A tap on a hole opens it again. */
+      const old = holes.find((o) => Math.hypot(o.x - x, o.y - y) < o.R * 1.15);
+      if (old) {
+        old.age = Math.min(old.age, 0.22);
+        return true;
+      }
+      /* As big as there is room for, clear of the edge of the ice and of the other holes. */
+      let room = small ? 44 : 62;
+      for (let i = 0; i < rim.length; i++) room = Math.min(room, (Math.hypot(sheet[i][0] - x, sheet[i][1] - y) - 8) / 1.15);
+      for (const o of holes) room = Math.min(room, Math.hypot(o.x - x, o.y - y) - o.R * 1.12 - 8);
+      if (room < 16) return false;
+
+      const r = dice((Math.round(x) * 73856093) ^ (Math.round(y) * 19349663) ^ (cracked++ * 83492791));
+      const R = room * (0.88 + 0.12 * r());
+      const spin = r() * TAU;
+      const hole = { x, y, R, age: 0, cracks: [], barbs: [], rim: [], gap: [] };
+      hole.pts = BREAK.map(([deg, far]) => {
+        const a = spin + deg * Math.PI / 180;
+        return [Math.cos(a) * R * far, Math.sin(a) * R * far, a];
+      });
+      /* Cracks run out from its corners, forking once, and stop at the edge of the ice. Each
+         piece: its two ends, when it shows, how strongly, how wide. */
+      const run = (px, py, ang, len, a0, depth, t0) => {
+        let done = 0;
+        while (done < len) {
+          const step = 12 + r() * 20, a = ang + (r() - 0.5) * 0.9;
+          const qx = px + Math.cos(a) * step, qy = py + Math.sin(a) * step;
+          if (!inside(sheet, qx, qy) || holes.some((o) => Math.hypot(o.x - qx, o.y - qy) < o.R * 1.1)) return;
+          const t = done / len;
+          hole.cracks.push([px, py, qx, qy, t0 + t * (1 - t0), a0 * (1 - 0.8 * t), 1.15 - 0.5 * t]);
+          if (depth < 1 && r() < 0.28) {
+            run(qx, qy, ang + (r() < 0.5 ? 1 : -1) * (0.5 + r() * 0.5), (len - done) * 0.55, a0 * (1 - 0.8 * t) * 0.8, depth + 1, t0 + t * (1 - t0));
+          }
+          px = qx;
+          py = qy;
+          done += step;
+        }
+      };
+      hole.pts.forEach((v, i) => {
+        if (i % 2 === 0 || r() < 0.25) run(x + v[0], y + v[1], v[2] + (r() - 0.5) * 0.4, (R / 62) * (60 + r() * 120), 0.42, 0, 0);
+      });
+      /* The short needles the new ice grows in from its edge: which side, how far along it, which
+         way it leans, how long, how strong. */
+      for (let i = 0; i < hole.pts.length; i++) {
+        const a = hole.pts[i], b = hole.pts[(i + 1) % hole.pts.length], far = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        for (let d = 2 + r() * 8; d < far; d += 6 + r() * 13) {
+          hole.barbs.push([i, d / far, (r() - 0.5) * 1.7, 3 + r() * r() * 15, 0.2 + 0.14 * r()]);
+        }
+      }
+      holes.push(hole);
+      /* No more than six at once: the oldest closes up early. */
+      if (holes.length > 6) holes[0].age = Math.max(holes[0].age, 0.4 + HEAL * 0.85);
+      return true;
+    }
+
+    function paintHole(o) {
+      const healed = mended(o);
+      const going = 1 - smooth(0.55, 1, healed);     /* its cracks and rim fade as it freezes over */
+      const shown = unit(o.age / 0.3);
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const c of o.cracks) {
+        if (c[4] > shown) continue;
+        ctx.strokeStyle = rgba(blue, c[5] * going);
+        ctx.lineWidth = c[6];
+        ctx.beginPath();
+        ctx.moveTo(c[0], c[1]);
+        ctx.lineTo(c[2], c[3]);
+        ctx.stroke();
+      }
+      /* Where it broke: a light lip on the side of the old ice, and a blue line. */
+      const broke = trace(new Path2D(), o.rim);
+      const outside = new Path2D();
+      outside.rect(-50, -50, w + 100, deep + 100);
+      trace(outside, o.rim);
+      ctx.save();
+      ctx.clip(outside, 'evenodd');
+      ctx.strokeStyle = rgba(WHITE, 0.95 * going);
+      ctx.lineWidth = 6;
+      ctx.stroke(broke);
+      ctx.restore();
+      ctx.strokeStyle = rgba(blue, 0.5 * going);
+      ctx.lineWidth = 1.2;
+      ctx.stroke(broke);
+      /* The edge of the new ice, with short needles reaching into the open water. */
+      const open = sprung(o) * gape(o);
+      if (healed <= 0.01 || open < 0.06) return;
+      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = rgba(blue, 0.3);
+      ctx.stroke(trace(new Path2D(), o.gap));
+      for (const [i, d, lean, len, a] of o.barbs) {
+        const p = o.gap[i], q = o.gap[(i + 1) % o.gap.length];
+        const x = p[0] + (q[0] - p[0]) * d, y = p[1] + (q[1] - p[1]) * d;
+        const ang = Math.atan2(o.y - y, o.x - x) + lean;
+        const far = Math.min(len, o.R * open * 0.5);
+        ctx.strokeStyle = rgba(blue, a);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + Math.cos(ang) * far, y + Math.sin(ang) * far);
+        ctx.stroke();
+      }
+    }
+
+    function paintIce() {
+      /* Quick at first, then creeping. */
+      const g = 1 - Math.pow(1 - at, 3);
+      const line = rim.map((p, i) => [from[i][0] + (p[0] - from[i][0]) * g, from[i][1] + (p[1] - from[i][1]) * g]);
+      sheet = line.concat([[-40, deep + 40], [w + 40, deep + 40], [w + 40, -40]]);
+      const old = trace(new Path2D(), sheet);       /* the sheet, less the holes as they broke */
+      const ice = trace(new Path2D(), sheet);       /* the sheet, less the water still open in them */
+      for (const o of holes) {
+        o.rim = outline(o, sprung(o));
+        o.gap = outline(o, sprung(o) * gape(o));
+        trace(old, o.rim);
+        trace(ice, o.gap);
+      }
+      lid = ice;
+
+      ctx.clearRect(0, 0, w, deep);
+      /* The sheet: a touch whiter than the page, and bluer toward the window's edges. */
+      ctx.save();
+      ctx.clip(ice, 'evenodd');
+      ctx.fillStyle = rgba(WHITE, VEIL);
+      ctx.fillRect(0, 0, w, deep);
+      let tint = ctx.createLinearGradient(0.5 * w, 0, w, 0);
+      tint.addColorStop(0, rgba(blue, 0));
+      tint.addColorStop(1, rgba(blue, 0.075));
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, w, deep);
+      tint = ctx.createLinearGradient(0, 0.62 * h, 0, h);
+      tint.addColorStop(0, rgba(blue, 0));
+      tint.addColorStop(1, rgba(blue, 0.06));
+      ctx.fillStyle = tint;
+      ctx.fillRect(0, 0, w, deep);
+      ctx.restore();
+      /* Its lines. New ice in a hole has none at first, and they show as it thickens. */
+      ctx.save();
+      ctx.clip(old, 'evenodd');
+      ctx.drawImage(needles, 0, 0, w, deep);
+      ctx.restore();
+      for (const o of holes) {
+        const healed = mended(o);
+        if (healed < 0.05) continue;
+        const band = trace(trace(new Path2D(), o.rim), o.gap);
+        ctx.save();
+        ctx.clip(band, 'evenodd');
+        ctx.globalAlpha = healed * healed;
+        ctx.drawImage(needles, 0, 0, w, deep);
+        ctx.restore();
+      }
+      /* The edge of the sheet: a light lip just inside it, and a fine blue line. */
+      const edge = new Path2D();
+      line.forEach((q, i) => (i ? edge.lineTo(q[0], q[1]) : edge.moveTo(q[0], q[1])));
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.save();
+      ctx.clip(old, 'evenodd');
+      ctx.strokeStyle = rgba(WHITE, 0.95);
+      ctx.lineWidth = 5;
+      ctx.stroke(edge);
+      ctx.restore();
+      ctx.strokeStyle = rgba(blue, 0.32);
+      ctx.lineWidth = 1;
+      ctx.stroke(edge);
+
+      for (const o of holes) paintHole(o);
+    }
+
+    /* The pond's last word on each frame of the koi (see pond.under): under the ice a koi is taken
+       out of its own layer and put back as a blurred shadow of itself. */
+    function underIce(kx, fish, scale) {
+      if (!lid || !fish.length) return;
+      const k = kx.getTransform().a / scale;        /* the layer's dots to a screen point */
+      const cw = kx.canvas.width, ch = kx.canvas.height;
+      const m = 44 * scale * k;
+      const cuts = [];
+      kx.save();
+      kx.setTransform(1, 0, 0, 1, 0, 0);
+      fish.forEach((f, n) => {
+        /* Only a koi that has some part under the sheet. */
+        if (!f.P.some((p, i) => i % 6 === 0 && inside(sheet, p[0] * scale, p[1] * scale))) return;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const p of f.P) {
+          x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]);
+          x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+        }
+        x0 = Math.max(0, Math.floor(x0 * scale * k - m));
+        y0 = Math.max(0, Math.floor(y0 * scale * k - m));
+        const bw = Math.min(cw, Math.ceil(x1 * scale * k + m)) - x0, bh = Math.min(ch, Math.ceil(y1 * scale * k + m)) - y0;
+        if (bw <= 0 || bh <= 0) return;
+        /* Its shape, cut out of the layer and filled with one colour. */
+        const scrap = spares[n] || (spares[n] = document.createElement('canvas'));
+        if (scrap.width < bw || scrap.height < bh) {
+          scrap.width = Math.max(scrap.width, bw);
+          scrap.height = Math.max(scrap.height, bh);
+        }
+        const sx = scrap.getContext('2d');
+        sx.globalCompositeOperation = 'source-over';
+        sx.clearRect(0, 0, scrap.width, scrap.height);
+        sx.drawImage(kx.canvas, x0, y0, bw, bh, 0, 0, bw, bh);
+        sx.globalCompositeOperation = 'source-in';
+        sx.fillStyle = SHADE;
+        sx.fillRect(0, 0, bw, bh);
+        cuts.push([scrap, x0, y0, bw, bh]);
+      });
+      kx.setTransform(k, 0, 0, k, 0, 0);
+      kx.globalCompositeOperation = 'destination-out';
+      kx.fill(lid, 'evenodd');
+      kx.clip(lid, 'evenodd');
+      kx.setTransform(1, 0, 0, 1, 0, 0);
+      /* Each copy is faint, so the shadow's edge is soft and two koi together are no darker. */
+      kx.globalCompositeOperation = 'source-over';
+      kx.globalAlpha = 0.2;
+      for (const [scrap, x0, y0, bw, bh] of cuts) {
+        for (const [dx, dy] of BLUR) kx.drawImage(scrap, 0, 0, bw, bh, x0 + dx * k, y0 + dy * k, bw, bh);
+      }
+      kx.restore();
+    }
+
+    /* ── Lily ── */
+
+    function layPads() {
+      const far = 0.325 * h;
+      /* x, y, radius, which way the notch faces (degrees), tone, which group it drifts with, and
+         a blossom at its rim: across, down, size, turn. Biggest first: a pad that would lie on one
+         already placed (in a short or narrow window) is left out. On a phone, where the words run
+         the whole width, there are fewer and they keep to the right edge. */
+      const list = small ? [
+        [w - 10, 58, 46, 160, 'a', 0, [-40, 24, 16, 0.7]],
+        [w - 34, h - 172, 44, 235, 'a', 2, [-36, -30, 17, 0.3]],
+        [w - 12, 0.47 * h, 28, 200, 'c', 1],
+        [w - 112, h - 106, 24, 30, 'b', 2],
+      ] : [
+        [w - 48, 62, 78, 150, 'a', 0, [-74, 34, 19, 0.7]],
+        [w - 127, h - 163, 66, 240, 'a', 2, [54, -44, 24, 1.1]],
+        [w - 238, far, 58, 205, 'a', 1, [44, -38, 26, 0.3]],
+        [w - 162, 30, 44, 70, 'b', 0],
+        [w - 226, h - 103, 38, 25, 'b', 2],
+        [w - 159, far + 62, 36, 320, 'c', 1],
+        [w - 49, h - 273, 34, 100, 'c', 2],
+        [w * 0.63, h - 115, 28, 290, 'b', 3],
+      ];
+      pads = [];
+      for (const [x, y, r, deg, tone, group, bloom] of list) {
+        if (pads.some((p) => Math.hypot(p.hx - x, p.hy - y) < p.r + r + 4)) continue;
+        pads.push({ hx: x, hy: y, x, y, r, notch: deg * Math.PI / 180, turn: 0, tone, group, bloom,
+          seed: pads.length * 1.7 + 0.6, ox: 0, oy: 0, vx: 0, vy: 0, dip: 0 });
+      }
+      rings = [];
+      drift();
+    }
+    /* How far a ripple has spread. */
+    const spread = (ring, lag = 0) => {
+      const u = unit(ring.age / RIPPLE - lag);
+      return ring.r0 + 6 + 96 * (1 - (1 - u) * (1 - u));
+    };
+    /* Where each pad is now: its place, the slow drift it shares with its group, a little of its
+       own, and whatever a ripple has pushed it. */
+    function drift() {
+      for (const p of pads) {
+        p.x = p.hx + 6 * Math.sin(clock * 0.13 + p.group * 2.1) + 1.8 * Math.sin(clock * 0.23 + p.seed) + p.ox;
+        p.y = p.hy + 5 * Math.cos(clock * 0.11 + p.group * 1.3) + 1.8 * Math.cos(clock * 0.19 + p.seed * 2) + p.oy;
+        p.turn = 0.1 * Math.sin(clock * 0.09 + p.seed * 3);
+      }
+    }
+    function stepLily(dt) {
+      clock += dt;
+      for (const ring of rings) {
+        ring.age += dt;
+        /* A ripple nudges each pad once, as it reaches it. */
+        const out = spread(ring);
+        for (const p of pads) {
+          if (p === ring.pad || ring.hit.includes(p)) continue;
+          const dx = p.x - ring.x, dy = p.y - ring.y, d = Math.hypot(dx, dy) || 1;
+          if (out < d - p.r * 0.6) continue;
+          ring.hit.push(p);
+          const push = 34 * Math.max(0, 1 - d / 280);
+          p.vx += dx / d * push;
+          p.vy += dy / d * push;
+        }
+      }
+      rings = rings.filter((ring) => ring.age < RIPPLE * 1.2);
+      /* A pushed pad swings back to its place. */
+      for (const p of pads) {
+        p.vx += (-7 * p.ox - 2.6 * p.vx) * dt;
+        p.vy += (-7 * p.oy - 2.6 * p.vy) * dt;
+        p.ox += p.vx * dt;
+        p.oy += p.vy * dt;
+        p.dip = Math.max(0, p.dip - dt * 2);
+      }
+      drift();
+    }
+    /* How far in each pad is: they come one after another. */
+    const padIn = (i) => smooth(0, 1, at * 1.5 - 0.5 * i / Math.max(1, pads.length - 1));
+
+    function paintLily() {
+      ctx.clearRect(0, 0, w, deep);
+      const tones = { a: [teal, 0.27], b: [teal, 0.2], c: [mix(teal, blue, 0.4), 0.22] };
+      const pale = mix(WHITE, blue, 0.4);           /* the koi's pale edge */
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      /* Ripples lie on the water, under the pads: two rings, one after the other. */
+      ctx.lineWidth = 1.4;
+      for (const ring of rings) {
+        for (const lag of [0, 0.2]) {
+          const u = ring.age / RIPPLE - lag;
+          if (u <= 0 || u >= 1) continue;
+          ctx.strokeStyle = rgba(teal, 0.42 * Math.pow(1 - u, 1.4));
+          ctx.beginPath();
+          ctx.arc(ring.x, ring.y, spread(ring, lag), 0, TAU);
+          ctx.stroke();
+        }
+      }
+      shapes = [];
+      const gap = 0.2;                              /* half the notch, as an angle */
+      pads.forEach((p, i) => {
+        const a = padIn(i);
+        if (a <= 0) return;
+        const rad = p.r * (0.86 + 0.14 * a) * (1 - 0.05 * p.dip);
+        const notch = p.notch + p.turn;
+        const cx = p.x + Math.cos(notch) * rad * 0.1, cy = p.y + Math.sin(notch) * rad * 0.1;
+        const path = new Path2D();
+        path.moveTo(cx, cy);
+        path.lineTo(p.x + Math.cos(notch + gap) * rad, p.y + Math.sin(notch + gap) * rad);
+        path.arc(p.x, p.y, rad, notch + gap, notch - gap + TAU);
+        path.closePath();
+        shapes.push([path, a]);
+        const [col, strength] = tones[p.tone];
+        /* the page's own colour first, so nothing under the pad shows through it */
+        ctx.globalAlpha = 0.9 * a;
+        ctx.fillStyle = page;
+        ctx.fill(path);
+        ctx.globalAlpha = a;
+        ctx.fillStyle = rgba(col, strength);
+        ctx.fill(path);
+        /* veins, paler than the pad */
+        ctx.globalAlpha = 0.6 * a;
+        ctx.strokeStyle = page;
+        ctx.lineWidth = 1;
+        const veins = p.r > 50 ? 11 : p.r > 30 ? 9 : 7;
+        for (let v = 1; v < veins; v++) {
+          const va = notch + gap + v * (TAU - 2 * gap) / veins;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(p.x + Math.cos(va) * rad * 0.84, p.y + Math.sin(va) * rad * 0.84);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = rgba(col, strength + 0.2);
+        ctx.lineWidth = 1.25;
+        ctx.stroke(path);
+      });
+      /* A blossom seen from above: two rings of white petals with the koi's pale edge, and a
+         green heart. It rides at the rim of its pad. */
+      pads.forEach((p, i) => {
+        const a = padIn(i);
+        if (!p.bloom || a <= 0) return;
+        const [bx, by, size, turn] = p.bloom;
+        const x = p.x + bx, y = p.y + by, R = size * (0.7 + 0.3 * a);
+        const petal = (ang, len, wide) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(ang);
+          ctx.beginPath();
+          ctx.moveTo(R * 0.1, 0);
+          ctx.quadraticCurveTo(len * 0.55, -wide, len, 0);
+          ctx.quadraticCurveTo(len * 0.55, wide, R * 0.1, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        };
+        ctx.globalAlpha = a;
+        ctx.fillStyle = rgba(WHITE, 0.97);
+        ctx.strokeStyle = rgba(pale, 1);
+        ctx.lineWidth = 1.1;
+        for (let n = 0; n < 8; n++) petal(turn + p.turn + n * TAU / 8, R, R * 0.32);
+        for (let n = 0; n < 8; n++) petal(turn + p.turn + (n + 0.5) * TAU / 8, R * 0.68, R * 0.27);
+        ctx.fillStyle = rgba(teal, 0.7);
+        ctx.beginPath();
+        ctx.arc(x, y, R * 0.2, 0, TAU);
+        ctx.fill();
+        const round = new Path2D();
+        round.arc(x, y, R * 0.8, 0, TAU);
+        shapes.push([round, a]);
+      });
+      ctx.globalAlpha = 1;
+    }
+
+    /* The pond's last word on each frame of the koi: under a pad or a blossom there is no koi. */
+    function underPads(kx, fish, scale) {
+      const k = kx.getTransform().a / scale;
+      kx.save();
+      kx.setTransform(k, 0, 0, k, 0, 0);
+      kx.globalCompositeOperation = 'destination-out';
+      for (const [path, a] of shapes) {
+        kx.globalAlpha = a;
+        kx.fill(path);
+      }
+      kx.restore();
+    }
+
+    /* ── Both ── */
+
+    const hides = () => (kind === 'ice' ? underIce : underPads);
+    function paint() {
+      if (!ctx) return;
+      if (kind === 'ice') paintIce();
+      else paintLily();
+    }
+    /* Lay the pond out for the window as it is now. */
+    function fit(anyway) {
+      if (!canvas) return;
+      /* With a mouse, the window as it is. Under a finger, the window at its tallest: what is laid
+         out while the keyboard is up is laid out for the whole screen, and it is not laid out
+         again each time Safari's bars come and go. The layer runs a little below the window, so no
+         bare strip shows when the bars go. */
+      const touch = !finePointer.matches;
+      const nw = window.innerWidth, nh = touch ? Math.max(seenH, window.innerHeight) : window.innerHeight;
+      if (anyway !== true && nw === w && (touch ? nh - h < 130 : nh === h)) return;
+      w = nw;
+      h = nh;
+      deep = h + (touch ? 140 : 0);
+      small = w < 700 || h < 500;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(deep * dpr);
+      canvas.style.width = w + 'px';
+      canvas.style.height = deep + 'px';
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      readTheme();
+      if (kind === 'ice') layIce();
+      else layPads();
+      paint();
+    }
+
+    /* Whether nothing is moving quickly, so half as many frames will do. */
+    const calm = () => at === goal && (kind === 'ice'
+      ? holes.every((o) => o.age > 0.6)
+      : !rings.length && pads.every((p) => p.dip <= 0 && Math.abs(p.vx) + Math.abs(p.vy) < 0.5));
+    function step(dt) {
+      const pace = goal > at ? (kind === 'ice' ? GROW : BLOOM) : (kind === 'ice' ? MELT : WILT);
+      at = goal > at ? Math.min(goal, at + dt / pace) : Math.max(goal, at - dt / pace);
+      if (kind === 'ice') {
+        for (const o of holes) o.age += dt;
+        holes = holes.filter((o) => mended(o) < 1);
+      } else stepLily(dt);
+      if (goal === 0 && at === 0) swap();
+    }
+    function loop(ms) {
+      frame = requestAnimationFrame(loop);
+      const now = ms / 1000;
+      if (last && now - last < (calm() ? 0.03 : 0.014)) return;
+      const dt = Math.min(0.05, last ? now - last : 0.016);
+      last = now;
+      step(dt);
+      if (!canvas) return;
+      paint();
+      /* Ice that has come to rest with no hole in it needs no more frames. */
+      if (kind === 'ice' && at === goal && !holes.length) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+      }
+    }
+    /* Keep it moving while there is someone to see it, and they haven't asked for less motion. */
+    function run() {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      if (!canvas || document.hidden) return;
+      if (lessMotion.matches) {
+        at = goal;
+        holes = [];
+        rings = [];
+        if (goal === 0) { swap(); return; }
+        paint();
+        pond.under(hides());
+        return;
+      }
+      last = 0;
+      frame = requestAnimationFrame(loop);
+    }
+
+    /* Put this one on the pond: growing in, or whole at once. */
+    function open(name, whole) {
+      kind = name;
+      at = whole || lessMotion.matches ? 1 : 0;
+      goal = 1;
+      clock = 0;
+      holes = [];
+      canvas = document.createElement('canvas');
+      canvas.id = 'cover';
+      canvas.setAttribute('aria-hidden', 'true');
+      ctx = canvas.getContext('2d');
+      ($('#koi') || $('#grid')).after(canvas);
+      fit(true);
+      pond.under(hides());
+      window.addEventListener('resize', fit);
+      document.addEventListener('visibilitychange', run);
+      lessMotion.addEventListener('change', run);
+      run();
+    }
+    /* Take its layer away, and give the koi back their pond. */
+    function shut() {
+      if (!canvas) return;
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      window.removeEventListener('resize', fit);
+      document.removeEventListener('visibilitychange', run);
+      lessMotion.removeEventListener('change', run);
+      canvas.remove();
+      canvas = ctx = needles = lid = null;
+      kind = '';
+      at = goal = w = h = 0;
+      rim = [];
+      from = [];
+      sheet = [];
+      holes = [];
+      pads = [];
+      rings = [];
+      shapes = [];
+      pond.under(null);
+    }
+    /* The one on the pond has gone. If another was asked for meanwhile, it comes now. */
+    function swap() {
+      shut();
+      if (wanted && currentTheme() === 'light') open(wanted);
+    }
+    /* Send the one on the pond on its way out. */
+    function close() {
+      if (!kind) return;
+      goal = 0;
+      holes = [];
+      run();
+    }
+
+    /* The visitor asks for one. It shows as long as the page is light; if the other is on the
+       pond, that one goes first. */
+    function arrive(name) {
+      wanted = name;
+      if (currentTheme() !== 'light') return;
+      if (!kind) open(name);
+      else if (kind === name) { goal = 1; run(); }
+      else close();
+    }
+    function leave() {
+      wanted = '';
+      close();
+    }
+    /* Which one is on the pond and staying, if any. */
+    const here = () => (kind && kind === wanted && goal === 1 ? kind : '');
+    /* After the theme changes: off the pond for the dark look, and back, whole, for the light. */
+    function repaint() {
+      if (currentTheme() !== 'light') shut();
+      else if (wanted && !canvas) open(wanted, true);
+    }
+
+    /* A click or tap on empty screen. With nothing on the pond it feeds the koi. On ice it breaks a
+       hole and the pellet drops in; on a pad it dips the pad; on open water it feeds the koi, and
+       among the pads sends a ripple out too. */
+    function tap(x, y) {
+      const live = kind && goal === 1 && !lessMotion.matches;
+      if (live && kind === 'ice') {
+        /* The hole opens where the pellet lands, which near the window's edge is a little way in. */
+        const spot = pond.landing(x, y);
+        if (inside(sheet, spot.x, spot.y)) {
+          if (!crack(spot.x, spot.y)) return;
+          pond.feed(spot.x, spot.y);
+          run();
+          return;
+        }
+      }
+      if (live && kind === 'lily') {
+        const pad = pads.find((p, i) => padIn(i) > 0.5 && Math.hypot(p.x - x, p.y - y) < p.r);
+        if (pad) {
+          pad.dip = 1;
+          rings.push({ x: pad.x, y: pad.y, r0: pad.r, age: 0, pad, hit: [] });
+        } else {
+          const spot = pond.feed(x, y) || { x, y };
+          rings.push({ x: spot.x, y: spot.y, r0: 0, age: 0, pad: null, hit: [] });
+        }
+        if (rings.length > 8) rings.shift();
+        return;
+      }
+      pond.feed(x, y);
+    }
+
+    return { arrive, leave, here, repaint, tap };
+  })();
+
   /* ── One background at a time ───────────────────────────────────
      The koi and the night city never share the page. While the city is up, the koi are away. The
      rest of the time the page is the koi's, unless the visitor has sent them off: so they come
@@ -1802,6 +2606,30 @@
       return 'wiped';
     }
 
+    /* Lay ice or lily pads on the pond, or take away the one that is there. They are for the
+       light look only, so typed in the dark one they bring the light. */
+    function onPond(name) {
+      const ice = name === 'ice';
+      if (cover.here() === name) {
+        cover.leave();
+        say(ice ? 'ice melted · 0 cookies' : 'lily pads cleared · 0 cookies', 'ok');
+        return;
+      }
+      if (currentTheme() !== 'light') {
+        cover.leave();            /* whichever was asked for before, this is the one wanted now */
+        setTheme('light');
+        say('theme: frost', 'ok');
+      }
+      cover.arrive(name);
+      say(ice ? 'ice on the pond · 0 cookies' : 'lily pads on the pond · 0 cookies', 'ok');
+      if (lessMotion.matches) {
+        say('Holding still, as your device asks for less motion. Type ' + name + ' again to ' + (ice ? 'melt it.' : 'clear them.'), 'dim');
+      } else {
+        say(ice ? 'Tap the ice to crack it. Type ice again to melt it.'
+          : 'Tap the water to send a ripple. Type lily again to clear them.', 'dim');
+      }
+    }
+
     const commands = {
       help() {
         PLACES.forEach(([name, note]) => row(name, note));
@@ -1847,6 +2675,7 @@
       home() {
         intro.hidden = false;
         city.leave();
+        cover.leave();
         scene.sort();
         return wipe();
       },
@@ -1890,6 +2719,10 @@
           ? 'The koi made way for the city. Type night again to call them back.'
           : 'Type night again to turn them off.', 'dim');
       },
+      /* Not in help or on a key either. Ice and lily pads lie on the pond in the light look, one
+         at a time (see cover). */
+      ice() { onPond('ice'); },
+      lily() { onPond('lily'); },
       sudo() { say('Nice try.', 'err'); },
       exit() { say('There is no leaving. Try ls.', 'dim'); },
     };
@@ -2042,8 +2875,9 @@
         return;
       }
       if (target.closest('a, button, input, pre') || String(window.getSelection())) return;
-      /* A click or tap on empty screen drops a pellet for the koi, if they are there. */
-      if (!target.closest('.keys')) pond.feed(e.clientX, e.clientY);
+      /* A click or tap on empty screen drops a pellet for the koi, if they are there. On ice or
+         among lily pads it does a little more (see cover). */
+      if (!target.closest('.keys')) cover.tap(e.clientX, e.clientY);
       /* With a mouse it also puts the cursor in the prompt, as a terminal would. Not on a phone,
          where it would throw the keyboard up at every touch. */
       if (finePointer.matches) input.focus({ preventScroll: true });
