@@ -485,6 +485,10 @@ h2 {
   .keys-in { width: 100%; padding-inline: 18px; }
   .keys-gap { display: none; }
   .keys button { min-height: 36px; }
+  /* "theme" is the last key on a wide screen, where it sits at the right edge as on stonefoldapp.com. Here it
+     stays right after the places, so it is still in sight before the row is slid. */
+  .keys button.quiet { order: 2; }
+  .keys button[data-cmd="theme"] { order: 1; }
   .foot { padding-top: 44px; }
 }
 
