@@ -454,6 +454,7 @@
     let W = 0, H = 0, scale = BIG, bank = BANK, shore = SHORE;   /* the window, in the koi's units */
     let fish = [], pellets = [], ripples = [];
     let time = 0, frame = 0, last = 0, leaving = 0;
+    let sized = '', watch = null;   /* what the layer was last fitted to, and what watches its box */
 
     const within = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
@@ -743,8 +744,16 @@
 
     /* The pond is the window. A koi stays one size whatever the window's: smaller on a phone. */
     function fit() {
-      const w = canvas.clientWidth || window.innerWidth, h = canvas.clientHeight || window.innerHeight;
+      if (!canvas) return;
+      /* On a first visit Safari runs this before the stylesheet has arrived, and the layer has no
+         place of its own yet. Until it has, go by the window, as the dots do. */
+      const placed = getComputedStyle(canvas).position === 'fixed';
+      const w = (placed && canvas.clientWidth) || window.innerWidth;
+      const h = (placed && canvas.clientHeight) || window.innerHeight;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const now = w + ' ' + h + ' ' + dpr;
+      if (now === sized) return;
+      sized = now;
       scale = w < 700 || h < 500 ? SMALL : BIG;
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -801,6 +810,7 @@
         tail = tail || new Path2D(TAIL);
         $('#grid').after(canvas);
         readTheme();
+        sized = '';
         fit();
         time = Math.random() * 600;
         fish = SPECS.map((spec, i) => {
@@ -810,6 +820,14 @@
         for (let i = 0; i < 240; i++) tick(1 / 30);   /* start mid-swim, not in three straight lines */
         draw();
         window.addEventListener('resize', fit);
+        /* The layer's own box can change with no word from the window: the stylesheet arriving
+           after this has run, for one. So it is watched, and the colours are read again once the
+           page has loaded. */
+        if (window.ResizeObserver) {
+          watch = new ResizeObserver(fit);
+          watch.observe(canvas);
+        }
+        if (document.readyState !== 'complete') window.addEventListener('load', settle, { once: true });
         document.addEventListener('visibilitychange', swim);
         lessMotion.addEventListener('change', swim);
         void canvas.offsetWidth;    /* so they fade in from nothing */
@@ -824,6 +842,9 @@
       leaving = setTimeout(() => {
         leaving = 0;
         window.removeEventListener('resize', fit);
+        window.removeEventListener('load', settle);
+        if (watch) watch.disconnect();
+        watch = null;
         document.removeEventListener('visibilitychange', swim);
         lessMotion.removeEventListener('change', swim);
         canvas.remove();
@@ -848,6 +869,11 @@
       if (!canvas) return;
       readTheme();
       draw();
+    }
+    /* Once the page has loaded: the layer's true size and the theme's true colours. */
+    function settle() {
+      fit();
+      repaint();
     }
 
     return { arrive, leave, here, feed, repaint };
