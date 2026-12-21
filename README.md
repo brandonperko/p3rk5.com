@@ -10,6 +10,7 @@ The source of [p3rk5.com](https://p3rk5.com): one page, no build step.
 - Typing `ice` or `lily` in the light look lays one of two things on the pond, drawn by `script.js` on a layer of its own over the koi: thin ice that grows in from the window's edges, under which a koi is a shadow and which a tap cracks, or lily pads and blossoms that drift, hide the koi under them and are nudged by the ripple a tap sends out. One at a time, the same every time. Typed again, or after `home`, it goes. They are for the light look only: typed in the dark one they turn the page light first, and they step out whenever the page is dark. For anyone who asks for less motion they hold still.
 - `favicon.svg`, `favicon-32.png` and `apple-touch-icon.png` are the site's icon. `og.png` is the picture shown when the address is shared.
 - `koi/index.html` is a separate calm koi pond page at p3rk5.com/koi/, one self-contained file. It keeps the screen awake while it is open, with the Screen Wake Lock and a tiny silent video. Nothing on the main page links to it.
+- `city/index.html` is its sibling, a dark city skyline at night at p3rk5.com/city/: one self-contained file that keeps the screen awake the same way. Nothing on the main page links to it.
 - `CNAME` tells GitHub Pages the site's address. `.nojekyll` tells it to serve the files as they are.
 
 The page sets no cookies, runs no analytics, stores nothing in the browser and loads nothing from other sites.

@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>City at night</title>
+<meta name="claude:search" content="A quiet city skyline at night that fills the screen and keeps it awake for as long as the page stays open and in view, the way a long video does. Window lights switch on and off slowly, a rooftop beacon blinks, and now and then a distant light crosses the sky. The page is nearly black, so it can stay on in a dark room. A caption shows whether the screen is being held awake. Ambient screensaver, keep-awake tab, stay-awake page.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#020308">
+<style>
+:root {
+  /* Layout: one full-bleed canvas, nearly black. A single dim caption and one button rest along the bottom; both fade while the pointer is still. */
+  --sky-high: #020308;
+  --sky-low: #0e1627;
+  --tower: #020307;
+  --lamp: #f2b463;
+  --beacon: #ff5846;
+  --paper: #a59d8b;
+  --held: #6aa88d;
+  --warn: #c2904a;
+  --font-display: "Avenir Next", Avenir, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--sky-high);
+  color: var(--paper);
+  font-family: var(--font-body);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#city {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+}
+
+/* A tiny live video. Browsers keep the display on while a video plays; the city gives them one. */
+#keeper {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+.hud {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px 22px;
+  padding: 20px 24px;
+  pointer-events: none;
+  transition: opacity 1.4s ease;
+}
+
+.status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+  text-shadow: 0 1px 14px var(--sky-high), 0 0 3px var(--sky-high);
+}
+
+.status .dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--held);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--held) 18%, transparent);
+}
+
+.status[data-state="waiting"] .dot,
+.status[data-state="off"] .dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+.status[data-state="hidden"] { visibility: hidden; }
+
+.status .time { opacity: 0.72; font-variant-numeric: tabular-nums; }
+
+.pill {
+  pointer-events: auto;
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--paper);
+  background: color-mix(in srgb, var(--sky-high) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper) 24%, transparent);
+  border-radius: 999px;
+  padding: 8px 17px;
+  cursor: pointer;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.pill:hover {
+  background: color-mix(in srgb, var(--sky-high) 85%, transparent);
+  border-color: color-mix(in srgb, var(--paper) 55%, transparent);
+}
+
+.pill:focus-visible { outline: 2px solid var(--held); outline-offset: 3px; }
+
+/* Still pointer: the caption and the cursor step out of the way. They stay if something needs a click. */
+body.quiet:not(.attention) { cursor: none; }
+body.quiet:not(.attention) .hud:not(:focus-within) { opacity: 0; }
+body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud, .pill { transition: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="city" role="img" aria-label="A dark city skyline at night, with a few lit windows and a blinking rooftop beacon"></canvas>
+<video id="keeper" muted playsinline disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+
+<div class="hud">
+  <p class="status" id="status" data-state="hidden">
+    <span class="dot" aria-hidden="true"></span>
+    <span id="statusText" role="status">Starting the city</span>
+    <span class="time" id="statusTime"></span>
+  </p>
+  <button class="pill" id="fs" type="button">Full screen</button>
+  <claude-share hidden><button class="pill" type="button">Share</button></claude-share>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ------------------------------------------------------------------ helpers */
+
+  const TAU = Math.PI * 2;
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  // Seeded random numbers, so the skyline is the same city on every visit.
+  const seeded = (s) => () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const rgb = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+  };
+
+  const SKY_HIGH = token('--sky-high');
+  const SKY_LOW = token('--sky-low');
+  const LAMP = token('--lamp');
+  const BEACON = token('--beacon');
+
+  /* ------------------------------------------------------------------ the city's size */
+
+  const canvas = document.getElementById('city');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // The skyline is painted once per resize. After that the page redraws ten times a second:
+  // one picture copied across, then the few lights that are changing. Little enough to run all night.
+  const PIXEL_BUDGET = 3.2e6;
+  const FRAME_MS = 1000 / 10;
+
+  let W = 1, H = 1;      // size in CSS pixels
+  let S = 1;             // canvas pixels per CSS pixel
+  let U = 1;             // design unit: 1 on a 900px-tall window
+  let P = 1;             // canvas pixels per design unit
+  const backdrop = document.createElement('canvas');   // sky, stars and dark buildings, painted once per resize
+  const still = document.createElement('canvas');      // the backdrop plus every steady light; touched only where a light changes
+  const backdropCtx = backdrop.getContext('2d', { alpha: false });
+  const stillCtx = still.getContext('2d', { alpha: false });
+
+  /* ------------------------------------------------------------------ the skyline */
+
+  // Three rows of buildings, far to near. Farther rows are lower, smaller and a shade lighter,
+  // as haze makes them; their lights are dimmer.
+  const ROWS = [
+    { tone: '#0a0f1c', scale: 0.5, lo: 0.09, hi: 0.25, glow: 0.4, seed: 31 },
+    { tone: '#060912', scale: 0.72, lo: 0.14, hi: 0.4, glow: 0.62, seed: 53 },
+    { tone: token('--tower'), scale: 1, lo: 0.17, hi: 0.56, glow: 0.92, seed: 71 },
+  ];
+  const LAMP_TINTS = [LAMP, LAMP, LAMP, LAMP, LAMP, '#f6d49a', '#f6d49a', '#e2924a', '#e2924a', '#a9c3d6'];
+
+  let solids = [];       // per row: the rectangles that make up its buildings, in canvas pixels
+  let lamps = [];        // every window that can be lit
+  let beacons = [];      // red lights on the tallest masts
+  let twinklers = [];    // the few stars that shimmer
+  let roofline = 0;      // the highest point of any building
+  let litCount = 0;
+
+  function raise(r, row, x, w, h, k, rects, masts) {
+    const R = ROWS[row], top = canvas.height - h;
+    rects.push({ x, y: top, w, h });
+    let crownX = x, crownW = w, crownTop = top;
+    const kind = r();
+    if (kind < 0.34 && w > 30 * k) {                     // a narrower block set back on the roof
+      const w2 = Math.round(w * (0.4 + r() * 0.3)), h2 = Math.round(h * (0.05 + r() * 0.1));
+      const x2 = x + Math.round((w - w2) * r());
+      rects.push({ x: x2, y: top - h2, w: w2, h: h2 });
+      crownX = x2; crownW = w2; crownTop = top - h2;
+    } else if (kind < 0.62) {                            // a plant room or a water tank
+      const w2 = Math.round((8 + r() * 10) * k), h2 = Math.round((4 + r() * 6) * k);
+      rects.push({ x: x + Math.round((w - w2) * r()), y: top - h2, w: w2, h: h2 });
+    }
+    if (r() < 0.3) {                                     // a mast
+      const mw = Math.max(1, Math.round(1.2 * k)), mh = Math.round((12 + r() * 20) * k);
+      const mx = crownX + Math.round(crownW * (0.3 + r() * 0.4));
+      rects.push({ x: mx, y: crownTop - mh, w: mw, h: mh });
+      masts.push({ x: mx + mw / 2, y: crownTop - mh, row });
+    }
+
+    // Windows. Each building keeps one window shape, and its own share of people who stay up late.
+    const style = r();
+    let ww = 5, wh = 7, gx = 5, gy = 7;
+    if (style > 0.8) { ww = 3; wh = 9; gx = 4; gy = 6; }
+    else if (style > 0.55) { ww = 9; wh = 5; gx = 4; gy = 8; }
+    ww = Math.max(2, Math.round(ww * k)); wh = Math.max(2, Math.round(wh * k));
+    gx = Math.max(2, Math.round(gx * k)); gy = Math.max(2, Math.round(gy * k));
+    const busy = r() < 0.16 ? 0 : 0.3 + r() * 1.5;
+    const edge = Math.max(2, Math.round(5 * k)), head = Math.round(6 * k);
+    // The nearest row keeps its ground floors dark, where the caption sits.
+    const foot = row === 2 ? Math.round(Math.max(40 * k, 72 * S)) : Math.round(12 * k);
+    const cols = Math.floor((w - 2 * edge + gx) / (ww + gx));
+    const rows = Math.floor((h - head - foot + gy) / (wh + gy));
+    if (busy === 0 || cols < 1 || rows < 1) return;
+    const x0 = x + Math.round((w - (cols * (ww + gx) - gx)) / 2);
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        lamps.push({
+          x: x0 + i * (ww + gx), y: top + head + j * (wh + gy), w: ww, h: wh, row, busy,
+          color: LAMP_TINTS[(r() * LAMP_TINTS.length) | 0],
+          a: (0.42 + r() * 0.5) * R.glow,
+          on: false, fading: false,
+        });
+      }
+    }
+  }
+
+  function layCity() {
+    const cw = canvas.width, ch = canvas.height;
+    solids = []; lamps = [];
+    const masts = [];
+    for (let row = 0; row < ROWS.length; row++) {
+      const R = ROWS[row], r = seeded(R.seed), k = R.scale * P, rects = [];
+      let x = Math.round(-r() * 50 * k);
+      while (x < cw) {
+        const w = Math.round((34 + r() * 70) * k);
+        const mid = (x + w / 2) / cw;
+        // Downtown stands right of centre; a smaller cluster rises near the left edge.
+        const crowd = Math.exp(-(((mid - 0.64) / 0.2) ** 2)) + 0.5 * Math.exp(-(((mid - 0.14) / 0.11) ** 2));
+        const share = R.lo + (R.hi - R.lo) * r() * (0.38 + 0.62 * Math.min(1, crowd));
+        raise(r, row, x, w, Math.round(ch * share), k, rects, masts);
+        x += w + (r() < 0.3 ? Math.round(r() * 26 * k) : 0);
+      }
+      solids.push(rects);
+    }
+
+    // A window behind a nearer building cannot be seen, so it is not kept.
+    lamps = lamps.filter((l) => {
+      for (let row = l.row + 1; row < solids.length; row++) {
+        for (const b of solids[row]) {
+          if (l.x < b.x + b.w && l.x + l.w > b.x && l.y < b.y + b.h && l.y + l.h > b.y) return false;
+        }
+      }
+      return true;
+    });
+
+    roofline = ch;
+    for (const rects of solids) for (const b of rects) if (b.y < roofline) roofline = b.y;
+
+    // Beacons go on the tallest masts of the nearest row, kept apart from one another.
+    beacons = [];
+    const near = masts.filter((m) => m.row === 2).sort((a, b) => a.y - b.y);
+    const want = cw > 1500 * S ? 3 : 2;
+    for (const m of near) {
+      if (beacons.length >= want) break;
+      if (beacons.every((b) => Math.abs(b.x - m.x) > cw * 0.1)) beacons.push({ x: m.x, y: m.y, phase: beacons.length * 1.9 });
+    }
+    if (!beacons.length) {
+      let tall = null;
+      for (const b of solids[2]) if (!tall || b.y < tall.y) tall = b;
+      if (tall) beacons.push({ x: tall.x + tall.w / 2, y: tall.y, phase: 0 });
+    }
+  }
+
+  function paintBackdrop() {
+    const cw = canvas.width, ch = canvas.height;
+    backdrop.width = cw; backdrop.height = ch;
+    const g = backdropCtx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+
+    const sky = g.createLinearGradient(0, 0, 0, ch);
+    sky.addColorStop(0, SKY_HIGH);
+    sky.addColorStop(0.5, '#050814');
+    sky.addColorStop(0.86, SKY_LOW);
+    sky.addColorStop(1, SKY_LOW);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, cw, ch);
+
+    // The glow a city throws up into its own sky, strongest over downtown.
+    const far = Math.hypot(cw, ch);
+    const glow = g.createRadialGradient(cw * 0.64, ch * 0.9, 0, cw * 0.64, ch * 0.9, far * 0.44);
+    glow.addColorStop(0, 'rgba(168,94,52,0.17)');
+    glow.addColorStop(0.5, 'rgba(120,72,62,0.05)');
+    glow.addColorStop(1, 'rgba(120,72,62,0)');
+    g.fillStyle = glow;
+    g.fillRect(0, 0, cw, ch);
+
+    // Stars: faint, more of them high up, none bright. A few are left out here and drawn live, so they can shimmer.
+    const r = seeded(17);
+    const count = clamp(Math.round((W * H) / 8500), 60, 340);
+    twinklers = [];
+    for (let i = 0; i < count; i++) {
+      const x = r() * cw, y = Math.pow(r(), 1.5) * ch * 0.74;
+      const fade = 1 - y / (ch * 0.78);
+      const a = (0.1 + 0.5 * r() * r()) * fade;
+      const s = Math.max(1, Math.round((r() < 0.14 ? 1.7 : 1) * S));
+      const tint = r() < 0.2 ? '233,217,192' : '205,214,230';
+      if (i % 17 === 3 && y < roofline - 8 * P && twinklers.length < 18) {
+        twinklers.push({ x: Math.round(x), y: Math.round(y), s, tint, a: Math.min(0.6, a + 0.18), rate: 0.25 + r() * 0.5, phase: r() * TAU });
+        continue;
+      }
+      g.fillStyle = `rgba(${tint},${a.toFixed(3)})`;
+      g.fillRect(Math.round(x), Math.round(y), s, s);
+    }
+
+    // A thin moon, upper left, with the faintest halo.
+    const mx = cw * 0.19, my = ch * 0.17, mr = 12 * P;
+    const halo = g.createRadialGradient(mx, my, mr * 0.6, mx, my, mr * 7);
+    halo.addColorStop(0, 'rgba(190,198,216,0.055)');
+    halo.addColorStop(1, 'rgba(190,198,216,0)');
+    g.fillStyle = halo;
+    g.fillRect(mx - mr * 7, my - mr * 7, mr * 14, mr * 14);
+    g.save();
+    g.beginPath(); g.arc(mx, my, mr, 0, TAU); g.clip();
+    g.beginPath();
+    g.rect(mx - mr * 2, my - mr * 2, mr * 4, mr * 4);
+    g.arc(mx + mr * 0.46, my - mr * 0.2, mr * 0.98, 0, TAU);
+    g.fillStyle = 'rgba(214,212,196,0.6)';
+    g.fill('evenodd');
+    g.restore();
+
+    // Buildings, far row first. A little haze settles over each row before the next goes in front.
+    for (let row = 0; row < solids.length; row++) {
+      g.fillStyle = ROWS[row].tone;
+      for (const b of solids[row]) g.fillRect(b.x, b.y, b.w, b.h);
+      if (row < solids.length - 1) {
+        const haze = g.createLinearGradient(0, ch * 0.58, 0, ch);
+        haze.addColorStop(0, 'rgba(18,26,46,0)');
+        haze.addColorStop(1, `rgba(18,26,46,${row === 0 ? 0.5 : 0.3})`);
+        g.fillStyle = haze;
+        g.fillRect(0, ch * 0.58, cw, ch * 0.42);
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ lights */
+
+  // How many windows are lit follows the real clock: most in the evening, fewest before dawn.
+  const NIGHT = [[0, 0.085], [2.5, 0.05], [5, 0.04], [6.5, 0.07], [8, 0.09], [17, 0.1], [20, 0.125], [22.5, 0.115], [24, 0.085]];
+  function litShare() {
+    const d = new Date(), h = d.getHours() + d.getMinutes() / 60;
+    for (let i = 1; i < NIGHT.length; i++) {
+      if (h <= NIGHT[i][0]) {
+        const a = NIGHT[i - 1], b = NIGHT[i];
+        return a[1] + (b[1] - a[1]) * (h - a[0]) / (b[0] - a[0]);
+      }
+    }
+    return NIGHT[0][1];
+  }
+  const chance = (l, share) => Math.min(0.5, share * l.busy);
+
+  function paintLamp(g, l, level) {
+    g.globalAlpha = l.a * level;
+    g.fillStyle = l.color;
+    g.fillRect(l.x, l.y, l.w, l.h);
+    g.globalAlpha = 1;
+  }
+
+  function lightUp() {
+    still.width = canvas.width; still.height = canvas.height;
+    stillCtx.setTransform(1, 0, 0, 1, 0, 0);
+    stillCtx.drawImage(backdrop, 0, 0);
+    const share = litShare();
+    litCount = 0;
+    for (const l of lamps) {
+      l.fading = false;
+      l.on = Math.random() < chance(l, share);
+      if (l.on) { paintLamp(stillCtx, l, 1); litCount++; }
+    }
+    fades.length = 0;
+    canvas.dataset.lamps = lamps.length;
+    canvas.dataset.lit = litCount;
+  }
+
+  // A light never snaps: it comes up or goes down over a few seconds.
+  const fades = [];
+  function flip(l, seconds) {
+    if (l.fading) return;
+    l.fading = true;
+    if (l.on) stillCtx.drawImage(backdrop, l.x, l.y, l.w, l.h, l.x, l.y, l.w, l.h);     // off the steady picture while it fades
+    l.on = !l.on;
+    litCount += l.on ? 1 : -1;
+    canvas.dataset.lit = litCount;
+    fades.push({ l, to: l.on ? 1 : 0, t0: clock, dur: seconds });
+  }
+
+  function drawFades() {
+    for (let i = fades.length - 1; i >= 0; i--) {
+      const f = fades[i];
+      const u = clamp((clock - f.t0) / f.dur, 0, 1), e = u * u * (3 - 2 * u);
+      if (u >= 1) {
+        if (f.to) { paintLamp(stillCtx, f.l, 1); paintLamp(ctx, f.l, 1); }
+        f.l.fading = false;
+        fades.splice(i, 1);
+        continue;
+      }
+      paintLamp(ctx, f.l, f.to ? e : 1 - e);
+    }
+  }
+
+  // Soft round glows, made once per resize and stamped where a point of light needs one.
+  let redGlow = null, paleGlow = null, glowSize = 2;
+  function glowSprite(tint, size) {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d'), h = size / 2;
+    const fall = g.createRadialGradient(h, h, 0, h, h, h);
+    fall.addColorStop(0, `rgba(${tint},0.6)`);
+    fall.addColorStop(0.3, `rgba(${tint},0.15)`);
+    fall.addColorStop(1, `rgba(${tint},0)`);
+    g.fillStyle = fall;
+    g.fillRect(0, 0, size, size);
+    return c;
+  }
+
+  function drawBeacons() {
+    const core = Math.max(2, Math.round(2.2 * P));
+    for (const b of beacons) {
+      // On for about a second, off for a little longer, with a soft rise and fall.
+      const p = Math.pow(Math.max(0, Math.sin(clock * TAU / 3.2 + b.phase)), 1.6);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.05 + 0.85 * p;
+      ctx.drawImage(redGlow, b.x - glowSize / 2, b.y - glowSize / 2);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.22 + 0.78 * p;
+      ctx.fillStyle = BEACON;
+      ctx.fillRect(Math.round(b.x - core / 2), Math.round(b.y - core / 2), core, core);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function drawStars() {
+    for (const s of twinklers) {
+      ctx.globalAlpha = s.a * (0.55 + 0.45 * Math.sin(clock * s.rate + s.phase));
+      ctx.fillStyle = `rgb(${s.tint})`;
+      ctx.fillRect(s.x, s.y, s.s, s.s);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Now and then a far-off aircraft crosses above the roofs: one small steady light and a slow strobe.
+  let plane = null, nextPlane = 20 + Math.random() * 40;
+  function stepPlane(dt) {
+    if (!plane) {
+      if (clock < nextPlane) return;
+      const cw = canvas.width, ch = canvas.height;
+      const ceiling = Math.min(ch * 0.26, roofline - 14 * P);
+      if (ceiling < ch * 0.05) { nextPlane = clock + 120; return; }      // no clear sky above the roofs at this size
+      const dir = Math.random() < 0.5 ? 1 : -1, speed = (13 + Math.random() * 9) * P;
+      const y = ch * 0.05 + Math.random() * (ceiling - ch * 0.05);
+      plane = { x: dir > 0 ? -20 * P : cw + 20 * P, y, vx: dir * speed, vy: (Math.random() - 0.5) * 0.04 * speed, lo: ch * 0.04, hi: ceiling, phase: Math.random() * 2 };
+      return;
+    }
+    plane.x += plane.vx * dt;
+    plane.y = clamp(plane.y + plane.vy * dt, plane.lo, plane.hi);
+    if (plane.x < -30 * P || plane.x > canvas.width + 30 * P) {
+      plane = null;
+      nextPlane = clock + 70 + Math.random() * 170;
+    }
+  }
+
+  function drawPlane() {
+    if (!plane) return;
+    const s = Math.max(1, 1.3 * P);
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#e8dcc6';
+    ctx.fillRect(plane.x - s / 2, plane.y - s / 2, s, s);
+    if ((clock + plane.phase) % 1.7 < 0.16) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.7;
+      ctx.drawImage(paleGlow, plane.x - glowSize / 2, plane.y - glowSize / 2);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ------------------------------------------------------------------ one frame */
+
+  let clock = 0;          // the city's own time, in seconds
+  let frameNo = 0;
+  let nextFlip = 1.5;
+
+  function step(dt) {
+    clock += dt;
+    if (clock > nextFlip && lamps.length) {
+      nextFlip = clock + 1 + Math.random() * 2.6;
+      const share = litShare();
+      for (let tries = 0; tries < 60; tries++) {
+        const l = lamps[(Math.random() * lamps.length) | 0];
+        if (l.fading) continue;
+        if ((Math.random() < chance(l, share)) !== l.on) { flip(l, 2 + Math.random() * 2.5); break; }
+      }
+    }
+    stepPlane(dt);
+  }
+
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(still, 0, 0);
+    drawFades();
+    drawStars();
+    drawPlane();
+    drawBeacons();
+  }
+
+  let lastFrame = 0, workMs = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (now - lastFrame < FRAME_MS - 2) return;                 // ten frames a second, whatever the screen's own rate
+    const dt = Math.min(0.4, (now - lastFrame) / 1000);
+    lastFrame = now;
+    step(dt * (calm.matches ? 0.5 : 1));
+    draw();
+    // How long one frame's work took, averaged: read it from the canvas's data-ms to compare browsers.
+    workMs += (performance.now() - now - workMs) * 0.05;
+    if (++frameNo % 20 === 0) canvas.dataset.ms = workMs.toFixed(2);
+  }
+
+  function resize() {
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    S = clamp(Math.sqrt(PIXEL_BUDGET / (W * H)), Math.min(1, dpr), dpr);
+    canvas.width = Math.round(W * S);
+    canvas.height = Math.round(H * S);
+    U = clamp(Math.min(W, H), 420, 1300) / 900;
+    P = S * U;
+    glowSize = Math.max(8, Math.round(24 * P));
+    redGlow = glowSprite(rgb(BEACON), glowSize);
+    paleGlow = glowSprite('236,228,210', glowSize);
+    plane = null;
+    layCity(); paintBackdrop(); lightUp();
+    draw();
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+
+  // A click near a window switches its light.
+  canvas.addEventListener('pointerdown', (e) => {
+    const x = e.clientX * S, y = e.clientY * S;
+    let best = null, reach = (30 * P) ** 2;
+    for (const l of lamps) {
+      if (l.fading) continue;
+      const dx = l.x + l.w / 2 - x, dy = l.y + l.h / 2 - y, d = dx * dx + dy * dy;
+      if (d < reach) { reach = d; best = l; }
+    }
+    if (best) flip(best, 0.9);
+  });
+
+  /* ------------------------------------------------------------------ keeping the screen awake */
+
+  // Two ways, used together. The Screen Wake Lock asks the browser outright. The tiny video is
+  // the same thing a long video does: browsers keep the display on while one plays.
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const statusTime = document.getElementById('statusTime');
+  const video = document.getElementById('keeper');
+  const ua = navigator.userAgent;
+  // Firefox and Chromium hold the display on for a playing video stream. Safari does so only for
+  // video with sound, so in Safari the Wake Lock is the one that counts.
+  const videoCounts = /(Firefox|Chrome)\/\d/.test(ua) && !/(CriOS|FxiOS|EdgiOS)/.test(ua);
+  const only = location.hash.slice(1);        // #api-only or #video-only turns one way off, to check the other alone
+  const useLock = 'wakeLock' in navigator && only !== 'video-only';
+  const useVideo = typeof HTMLCanvasElement.prototype.captureStream === 'function' && only !== 'api-only';
+  const framed = window.top !== window.self;
+
+  let lock = null, asking = false, refused = 0, handRefused = false, lastAsk = 0, heldSince = 0, lastBeat = Date.now();
+  let pulse = null, pulseCtx = null, flip2 = false;
+
+  function feedVideo() {
+    if (!pulse) {
+      pulse = document.createElement('canvas');
+      pulse.width = pulse.height = 16;
+      pulseCtx = pulse.getContext('2d');
+    }
+    flip2 = !flip2;
+    pulseCtx.fillStyle = flip2 ? '#0f4447' : '#0e4245';
+    pulseCtx.fillRect(0, 0, 16, 16);
+    if (!video.srcObject) {
+      try { video.srcObject = pulse.captureStream(); } catch (e) { /* this browser has no canvas streams */ }
+    }
+  }
+
+  const videoPlaying = () => useVideo && !!video.srcObject && !video.paused && video.readyState >= 2;
+
+  function stateNow() {
+    if (document.visibilityState !== 'visible') return 'hidden';
+    if (lock || (videoCounts && videoPlaying())) return 'held';
+    if (videoCounts && useVideo && video.paused) return 'waiting';     // the browser wants a click before it plays anything
+    // Safari's engine can refuse the Wake Lock until the page has had a click or a key press, so a
+    // refusal before one is not final. A refusal during one is.
+    if (useLock && !handRefused) return 'waiting';
+    return 'off';
+  }
+
+  function held() {
+    const min = Math.floor((Date.now() - heldSince) / 60000);
+    if (min < 1) return '';
+    const h = Math.floor(min / 60);
+    return '· ' + (h ? h + ' h ' : '') + (min % 60) + ' min';
+  }
+
+  function show() {
+    const s = stateNow();
+    if (s === 'held') { if (!heldSince) heldSince = Date.now(); } else heldSince = 0;
+    statusEl.dataset.state = s;
+    statusEl.dataset.via = [lock ? 'wake-lock' : '', videoPlaying() ? 'video' : ''].filter(Boolean).join(' ');
+    document.body.classList.toggle('attention', s === 'waiting' || s === 'off');
+    const text = s === 'held' ? 'Keeping this screen awake'
+      : s === 'waiting' ? 'Click anywhere so the city can keep this screen awake'
+      : s === 'off' ? (framed ? 'This browser will not keep the screen awake from inside another page. Open the city in its own tab.'
+        : 'This browser will not let a page keep the screen awake.')
+      : '';
+    if (statusText.textContent !== text) statusText.textContent = text;
+    const time = s === 'held' ? held() : '';
+    if (statusTime.textContent !== time) statusTime.textContent = time;
+  }
+
+  async function hold(ev) {
+    const eager = !!ev;       // a click, a key press, or coming back to the tab
+    const byHand = eager && (ev.type === 'pointerdown' || ev.type === 'keydown');
+    if (document.visibilityState === 'visible') {
+      if (useVideo) {
+        feedVideo();
+        if (video.paused) video.play().then(show, () => {});
+      }
+      // After three refusals in a row, ask again only every five minutes or when the person does something.
+      if (useLock && !lock && !asking && (eager || refused < 3 || Date.now() - lastAsk > 300000)) {
+        asking = true;
+        lastAsk = Date.now();
+        try {
+          const got = await navigator.wakeLock.request('screen');
+          lock = got;
+          refused = 0;
+          handRefused = false;
+          got.addEventListener('release', () => { if (lock === got) lock = null; show(); });
+        } catch (e) { refused++; if (byHand) handRefused = true; /* the city sits in a frame that may not ask, or the browser is saving power */ }
+        asking = false;
+      }
+    }
+    show();
+  }
+
+  document.addEventListener('visibilitychange', hold);
+  window.addEventListener('focus', hold);
+  window.addEventListener('pageshow', hold);
+  for (const ev of ['playing', 'pause', 'emptied']) video.addEventListener(ev, show);
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, hold, { passive: true });
+  setInterval(() => {
+    const now = Date.now();
+    if (now - lastBeat > 90000) heldSince = 0;          // the clock jumped: the computer slept, so the count starts over
+    lastBeat = now;
+    if (useVideo && document.visibilityState === 'visible') feedVideo();
+    show();
+  }, 1000);
+  setInterval(() => hold(), 15000);                     // if the hold is ever dropped, ask again
+  hold();
+
+  /* ------------------------------------------------------------------ caption and full screen */
+
+  let quiet = 0;
+  function stir(ms) {
+    document.body.classList.remove('quiet');
+    clearTimeout(quiet);
+    quiet = setTimeout(() => document.body.classList.add('quiet'), typeof ms === 'number' ? ms : 4500);
+  }
+  for (const ev of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(ev, stir, { passive: true });
+  stir(8000);
+
+  const fsButton = document.getElementById('fs');
+  const root = document.documentElement;
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+  if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) fsButton.hidden = true;
+
+  function toggleFullScreen() {
+    try {
+      const done = fsElement()
+        ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+        : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      if (done && done.catch) done.catch(() => {});
+    } catch (e) { /* full screen is not allowed here */ }
+  }
+  fsButton.addEventListener('click', toggleFullScreen);
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(ev, () => { fsButton.textContent = fsElement() ? 'Leave full screen' : 'Full screen'; });
+  }
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !fsButton.hidden) toggleFullScreen();
+  });
+})();
+</script>
+</body>
+</html>
