@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Koi pond</title>
+<meta name="claude:search" content="A calm koi pond that fills the screen and keeps it awake for as long as the page stays open and in view, the way a long video does. Koi drift under lily pads in dark jade water, and a click on the water makes a ripple. A caption shows whether the screen is being held awake. Ambient screensaver, keep-awake tab, stay-awake page.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#082327">
+<style>
+:root {
+  /* Layout: one full-bleed canvas. A single caption rests bottom-left, one button bottom-right; both fade while the pointer is still. */
+  --water-deep: #082327;
+  --water: #0f4447;
+  --water-light: #1b655f;
+  --paper: #f1ebdf;
+  --held: #8fd6b4;
+  --warn: #f0b45a;
+  --font-display: "Hiragino Mincho ProN", "Yu Mincho", "Songti SC", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-body: ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; margin: 0; }
+
+body {
+  background: var(--water-deep);
+  color: var(--paper);
+  font-family: var(--font-body);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#pond {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: manipulation;
+}
+
+/* A tiny live video. Browsers keep the display on while a video plays; the pond gives them one. */
+#keeper {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 2px;
+  height: 2px;
+  opacity: 0.01;
+  pointer-events: none;
+}
+
+.hud {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px 22px;
+  padding: 20px 24px;
+  pointer-events: none;
+  transition: opacity 1.4s ease;
+}
+
+.status {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 14px var(--water-deep), 0 0 3px var(--water-deep);
+}
+
+.status .dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--held);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--held) 20%, transparent);
+}
+
+.status[data-state="waiting"] .dot,
+.status[data-state="off"] .dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--warn) 22%, transparent);
+}
+
+.status[data-state="hidden"] { visibility: hidden; }
+
+.status .time { opacity: 0.72; font-variant-numeric: tabular-nums; }
+
+.pill {
+  pointer-events: auto;
+  font-family: var(--font-display);
+  font-size: 14px;
+  letter-spacing: 0.03em;
+  color: var(--paper);
+  background: color-mix(in srgb, var(--water-deep) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper) 26%, transparent);
+  border-radius: 999px;
+  padding: 8px 17px;
+  cursor: pointer;
+  transition: background 0.25s ease, border-color 0.25s ease;
+}
+
+.pill:hover {
+  background: color-mix(in srgb, var(--water-deep) 80%, transparent);
+  border-color: color-mix(in srgb, var(--paper) 55%, transparent);
+}
+
+.pill:focus-visible { outline: 2px solid var(--held); outline-offset: 3px; }
+
+/* Still pointer: the caption and the cursor step out of the way. They stay if something needs a click. */
+body.quiet:not(.attention) { cursor: none; }
+body.quiet:not(.attention) .hud:not(:focus-within) { opacity: 0; }
+body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud, .pill { transition: none; }
+}
+</style>
+</head>
+<body>
+<canvas id="pond" role="img" aria-label="Koi swimming slowly through a dark green pond, under lily pads"></canvas>
+<video id="keeper" muted playsinline disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+
+<div class="hud">
+  <p class="status" id="status" data-state="hidden">
+    <span class="dot" aria-hidden="true"></span>
+    <span id="statusText" role="status">Starting the pond</span>
+    <span class="time" id="statusTime"></span>
+  </p>
+  <button class="pill" id="fs" type="button">Full screen</button>
+  <claude-share hidden><button class="pill" type="button">Share</button></claude-share>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ------------------------------------------------------------------ helpers */
+
+  const TAU = Math.PI * 2;
+  const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+  const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const angDiff = (from, to) => {
+    let d = (to - from) % TAU;
+    if (d > Math.PI) d -= TAU; else if (d < -Math.PI) d += TAU;
+    return d;
+  };
+  // Seeded random numbers, so each fish keeps the same markings on every visit.
+  const seeded = (s) => () => {
+    s = (s + 0x6D2B79F5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const rgba = (hex, a) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+  };
+
+  const WATER_DEEP = token('--water-deep');
+  const WATER = token('--water');
+  const WATER_LIGHT = token('--water-light');
+  const VEIL = rgba(WATER, 0.32);
+
+  /* ------------------------------------------------------------------ the pond's size */
+
+  const canvas = document.getElementById('pond');
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+  // Drawn at 30 frames a second and at most about 3 million pixels: enough to look soft and
+  // clean, little enough to run all night without working the computer.
+  const PIXEL_BUDGET = 3.2e6;
+  const FRAME_MS = 1000 / 30;
+
+  let W = 1, H = 1;      // size in CSS pixels
+  let S = 1;             // canvas pixels per CSS pixel
+  let U = 1;             // design unit: 1 on a 900px-tall window
+  const floor = document.createElement('canvas');   // pond floor, painted once per resize
+  const glaze = document.createElement('canvas');   // sky sheen and dark edges, painted once per resize
+
+  function paintFloor() {
+    floor.width = canvas.width; floor.height = canvas.height;
+    const g = floor.getContext('2d');
+    g.setTransform(S, 0, 0, S, 0, 0);
+    const far = Math.hypot(W, H);
+    const base = g.createRadialGradient(W * 0.6, H * 0.34, 0, W * 0.5, H * 0.5, far * 0.72);
+    base.addColorStop(0, WATER_LIGHT);
+    base.addColorStop(0.5, WATER);
+    base.addColorStop(1, WATER_DEEP);
+    g.fillStyle = base;
+    g.fillRect(0, 0, W, H);
+    // Soft mottling, so the floor reads as silt and stone and not as a flat gradient.
+    const r = seeded(11);
+    for (let i = 0; i < 28; i++) {
+      const x = r() * W, y = r() * H, rad = (0.07 + r() * 0.2) * far;
+      const dark = i % 2 === 0;
+      const m = g.createRadialGradient(x, y, 0, x, y, rad);
+      m.addColorStop(0, dark ? 'rgba(3,18,22,0.17)' : 'rgba(70,156,140,0.10)');
+      m.addColorStop(1, dark ? 'rgba(3,18,22,0)' : 'rgba(70,156,140,0)');
+      g.fillStyle = m;
+      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+  }
+
+  function paintGlaze() {
+    glaze.width = canvas.width; glaze.height = canvas.height;
+    const g = glaze.getContext('2d');
+    g.setTransform(S, 0, 0, S, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const sheen = g.createLinearGradient(W, 0, W * 0.4, H * 0.8);
+    sheen.addColorStop(0, 'rgba(196,238,228,0.11)');
+    sheen.addColorStop(1, 'rgba(196,238,228,0)');
+    g.fillStyle = sheen;
+    g.fillRect(0, 0, W, H);
+    const far = Math.hypot(W, H) / 2;
+    const edge = g.createRadialGradient(W / 2, H / 2, far * 0.42, W / 2, H / 2, far * 1.04);
+    edge.addColorStop(0, 'rgba(2,12,16,0)');
+    edge.addColorStop(1, 'rgba(2,12,16,0.64)');
+    g.fillStyle = edge;
+    g.fillRect(0, 0, W, H);
+  }
+
+  /* ------------------------------------------------------------------ light on the water */
+
+  // A small tile of rippling light, recomputed a few times a second and laid across the pond.
+  // Each texel is lit by how close it sits to the border between two drifting cells; a slow
+  // sideways wave bends those borders, which gives the soft net of curved lines that sunlight
+  // draws on a pond floor. The tile repeats in both directions without a seam.
+  const LT = 112;
+  const LIGHT_EVERY = 4;      // frames between repaints: the light moves slowly, so 7 or 8 a second is smooth
+  const light = document.createElement('canvas');
+  light.width = light.height = LT;
+  const lightCtx = light.getContext('2d');
+  const lightPx = lightCtx.createImageData(LT, LT);
+  const cells = [];
+  {
+    const r = seeded(29);
+    for (let i = 0; i < 16; i++) {
+      cells.push({
+        x: r() * LT, y: r() * LT,
+        a: r() * TAU, b: r() * TAU, c: r() * TAU,
+        wa: 0.05 + r() * 0.07, wb: 0.05 + r() * 0.07,
+        k: 0.75 + r() * 0.6,
+      });
+    }
+  }
+  const cellX = new Float32Array(cells.length), cellY = new Float32Array(cells.length), cellK = new Float32Array(cells.length);
+  const rowWave = new Float32Array(LT), colWave = new Float32Array(LT);
+
+  function paintLight(t) {
+    const n = cells.length, d = lightPx.data, w = TAU / LT;
+    for (let i = 0; i < n; i++) {
+      const c = cells[i];
+      cellX[i] = c.x + Math.sin(t * c.wa + c.a) * LT * 0.1;
+      cellY[i] = c.y + Math.cos(t * c.wb + c.b) * LT * 0.1;
+      cellK[i] = c.k * (1 + 0.14 * Math.sin(t * 0.11 + c.c));
+    }
+    for (let v = 0; v < LT; v++) {
+      rowWave[v] = 4.6 * Math.sin(v * w * 2 + t * 0.21) + 2.2 * Math.sin(v * w * 3 - t * 0.13 + 1.7);
+      colWave[v] = 4.6 * Math.cos(v * w * 2 - t * 0.18) + 2.2 * Math.sin(v * w * 3 + t * 0.15 + 0.6);
+    }
+    let o = 0;
+    for (let y = 0; y < LT; y++) {
+      for (let x = 0; x < LT; x++) {
+        const sx = x + rowWave[y], sy = y + colWave[x];
+        let f1 = 1e9, f2 = 1e9;
+        for (let i = 0; i < n; i++) {
+          let dx = sx - cellX[i]; dx -= LT * Math.round(dx / LT);
+          let dy = sy - cellY[i]; dy -= LT * Math.round(dy / LT);
+          const dd = (dx * dx + dy * dy) * cellK[i];
+          if (dd < f1) { f2 = f1; f1 = dd; } else if (dd < f2) f2 = dd;
+        }
+        let v = 1 - (Math.sqrt(f2) - Math.sqrt(f1)) / 6.5;    // 1 where two cells meet
+        if (v < 0) v = 0;
+        v = v * v * (3 - 2 * v);
+        v *= v;
+        d[o] = 118 * v; d[o + 1] = 232 * v; d[o + 2] = 212 * v; d[o + 3] = 255;
+        o += 4;
+      }
+    }
+    lightCtx.putImageData(lightPx, 0, 0);
+  }
+
+  // Lay the light tile across the whole pond, added to what is already there.
+  function shimmer(drift, tile, angle, alpha) {
+    const ca = Math.abs(Math.cos(angle)), sa = Math.abs(Math.sin(angle));
+    const ex = (ca * W + sa * H) / 2, ey = (sa * W + ca * H) / 2;
+    const ox = (((drift * 5) % tile) + tile) % tile, oy = (((drift * 3.2) % tile) + tile) % tile;
+    ctx.save();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(angle);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    for (let y = -ey + oy - tile; y < ey; y += tile) {
+      for (let x = -ex + ox - tile; x < ex; x += tile) ctx.drawImage(light, x, y, tile, tile);
+    }
+    ctx.restore();
+  }
+
+  /* ------------------------------------------------------------------ koi */
+
+  const NB = 12;            // joints along the body, snout to tail root
+  const NT = 5;             // joints along the tail fin
+  const NJ = NB + NT;
+  // Half-width of the body at each joint, as a share of the widest point.
+  const PROFILE = [0.46, 0.76, 0.94, 1.0, 0.99, 0.94, 0.85, 0.73, 0.6, 0.46, 0.33, 0.22];
+  const TAIL = [0.2, 0.3, 0.46, 0.64, 0.82];
+  const INK = {
+    white: '#f1ebdf', red: '#e4572e', deepRed: '#cf4527', black: '#1d2125',
+    gold: '#e3ae4a', orange: '#e9803a', lemon: '#ecd58f',
+  };
+  const KINDS = ['kohaku', 'ogon', 'orenji', 'tancho', 'showa', 'kigoi', 'sanke', 'bekko', 'kohaku'];
+  const DEEP = new Set([2, 5, 8]);      // these swim lower: smaller, dimmer, under the others
+
+  // A marking is a saddle of colour that follows the spine from joint a to joint b and reaches
+  // from lo to hi across the back, where -1 and 1 are the two flanks. It bends with the fish.
+  function markings(kind, r) {
+    const out = [];
+    const saddle = (color, a, b, lo, hi, alpha = 1, wobble = 0.3) => {
+      const los = [], his = [];
+      for (let j = a; j <= b; j++) {
+        const l = clamp(lo + (r() - 0.5) * wobble, -0.96, 0.8);
+        const h = clamp(hi + (r() - 0.5) * wobble, l + 0.16, 0.96);
+        los.push(l); his.push(h);
+      }
+      out.push({ color, a, b, los, his, alpha });
+    };
+    if (kind === 'kohaku' || kind === 'sanke') {
+      saddle(INK.red, 0, 1, -0.6, 0.6, 1, 0.12);                        // a cap on the head
+      let j = 2 + Math.floor(r() * 2);
+      while (j < NB - 2) {
+        const len = 1 + Math.floor(r() * 3);
+        const left = r() < 0.5;
+        const lo = left ? -0.96 : -0.15 - r() * 0.6;
+        const hi = left ? 0.15 + r() * 0.6 : 0.96;
+        saddle(r() < 0.5 ? INK.red : INK.deepRed, j, Math.min(NB - 2, j + len), lo, hi);
+        j += len + 1 + Math.floor(r() * 2);
+      }
+    }
+    if (kind === 'sanke' || kind === 'bekko') {
+      const n = kind === 'bekko' ? 5 : 3;
+      for (let i = 0; i < n; i++) {
+        const a = 1 + Math.floor(r() * (NB - 4));
+        const c = (r() - 0.5) * 1.2, w = 0.2 + r() * 0.2;
+        saddle(INK.black, a, a + 1, c - w, c + w, 1, 0.08);
+      }
+    }
+    if (kind === 'tancho') saddle(INK.red, 0, 1, -0.56, 0.56, 1, 0.08);
+    if (kind === 'showa') {
+      saddle(INK.red, 0, 2, -0.7, 0.5);
+      saddle(INK.white, 3, 4, -0.96, 0.1);
+      saddle(INK.red, 5, 7, -0.3, 0.96);
+      saddle(INK.white, 8, 9, -0.9, 0.4);
+    }
+    if (kind === 'ogon' || kind === 'orenji' || kind === 'kigoi') {
+      saddle('#fff6dc', 2, NB - 3, -0.3, 0.3, 0.2, 0.06);                 // a sheen along the back
+    }
+    return out;
+  }
+
+  function lookOf(kind, r) {
+    const base = { kohaku: INK.white, sanke: INK.white, tancho: INK.white, bekko: INK.white,
+      showa: INK.black, ogon: INK.gold, orenji: INK.orange, kigoi: INK.lemon }[kind];
+    const fin = { showa: '#555b62', ogon: '#f3dfae', orenji: '#f8d3ad', kigoi: '#f6eecb' }[kind] || '#f8f3ea';
+    const dark = kind === 'showa';
+    return {
+      base,
+      fin: rgba(fin, 0.74),
+      shade: dark ? 'rgba(0,0,0,0.12)' : 'rgba(24,44,48,0.11)',
+      ridge: dark ? 'rgba(255,255,255,0.06)' : 'rgba(20,34,38,0.15)',
+      eye: 'rgba(22,26,30,0.85)',
+      marks: markings(kind, r),
+    };
+  }
+
+  function makeKoi(i) {
+    const r = seeded(97 + i * 131);
+    const deep = DEEP.has(i);
+    const len = (deep ? 110 + r() * 28 : 152 + r() * 62) * U;
+    const k = {
+      layer: deep ? 0 : 1,
+      len, hw: len * 0.118, seg: len / (NB - 1),
+      x: W * (0.12 + Math.random() * 0.76), y: H * (0.12 + Math.random() * 0.76),
+      h: Math.random() * TAU,
+      cruise: len * (0.2 + r() * 0.1),          // pixels a second at an easy swim
+      speed: 0, effort: 0.6, swimming: true, effortT: 1 + Math.random() * 4,
+      beat: 0.9 + r() * 0.3, phase: Math.random() * TAU,
+      wp: Math.random() * 100, wr: 0.22 + r() * 0.2, ws: r() * TAU,
+      homeU: r(), homeV: r(),
+      goal: null,
+      jx: new Float32Array(NJ), jy: new Float32Array(NJ),     // spine at rest
+      px: new Float32Array(NJ), py: new Float32Array(NJ),     // spine with the swimming wave
+      nx: new Float32Array(NJ), ny: new Float32Array(NJ),     // sideways direction at each joint
+      look: lookOf(KINDS[i % KINDS.length], r),
+    };
+    k.speed = k.cruise * 0.6;
+    for (let j = 0; j < NJ; j++) {
+      k.jx[j] = k.x - Math.cos(k.h) * k.seg * j;
+      k.jy[j] = k.y - Math.sin(k.h) * k.seg * j;
+    }
+    return k;
+  }
+
+  let fish = [], stockedFor = 0;
+  function stock() {
+    const want = clamp(Math.round((W * H) / 230000), 5, KINDS.length);
+    if (fish.length === want && Math.abs(U - stockedFor) / U < 0.12) return;
+    stockedFor = U;
+    fish = [];
+    for (let i = 0; i < want; i++) fish.push(makeKoi(i));
+  }
+
+  function stepKoi(k, dt, t) {
+    // Swim a few strokes, then glide. The body's wave follows the effort.
+    k.effortT -= dt;
+    if (k.effortT <= 0) {
+      k.swimming = !k.swimming;
+      k.effortT = k.swimming ? 2.5 + Math.random() * 4.5 : 1.2 + Math.random() * 2.6;
+    }
+    let want = k.swimming ? 1 : 0.18;
+
+    // Wander: two slow sines that never line up, so the path does not repeat.
+    k.wp += dt * k.wr;
+    let turn = (Math.sin(k.wp) * 0.6 + Math.sin(k.wp * 0.413 + k.ws) * 0.4) * 0.3;
+
+    // A ripple nearby is worth a look.
+    if (k.goal) {
+      const gx = k.goal.x - k.x, gy = k.goal.y - k.y, gd = Math.hypot(gx, gy);
+      if (t > k.goal.until || gd < k.len * 0.5) k.goal = null;
+      else { turn += clamp(angDiff(k.h, Math.atan2(gy, gx)), -0.8, 0.8); want = 1; }
+    }
+
+    // Look ahead, and turn for home before the path leaves the pond.
+    const ax = k.x + Math.cos(k.h) * k.len * 1.4, ay = k.y + Math.sin(k.h) * k.len * 1.4;
+    const m = k.len * 0.15;
+    const ox = ax < -m ? -m - ax : ax > W + m ? ax - W - m : 0;
+    const oy = ay < -m ? -m - ay : ay > H + m ? ay - H - m : 0;
+    const out = Math.hypot(ox, oy);
+    if (out > 0) {
+      const hx = W * (0.25 + 0.5 * k.homeU), hy = H * (0.25 + 0.5 * k.homeV);
+      const home = Math.atan2(hy - k.y, hx - k.x);
+      turn += clamp(angDiff(k.h, home) * 1.2, -0.9, 0.9) * smooth(0, k.len * 1.2, out);
+    }
+
+    // Give the others on the same level a little room.
+    for (const o of fish) {
+      if (o === k || o.layer !== k.layer) continue;
+      const dx = k.x - o.jx[4], dy = k.y - o.jy[4];
+      const d = Math.hypot(dx, dy), reach = (k.len + o.len) * 0.42;
+      if (d < reach && d > 0.01) turn += clamp(angDiff(k.h, Math.atan2(dy, dx)), -1, 1) * (1 - d / reach) * 0.9;
+    }
+
+    k.effort += (want - k.effort) * Math.min(1, dt * 1.4);
+    k.speed += (k.effort * k.cruise - k.speed) * 0.85 * dt;
+    const maxTurn = clamp(k.speed / (k.len * 0.45), 0.25, 1);
+    k.h += clamp(turn, -maxTurn, maxTurn) * dt;
+    k.x += Math.cos(k.h) * k.speed * dt;
+    k.y += Math.sin(k.h) * k.speed * dt;
+    k.phase += dt * TAU * (0.35 + 0.75 * k.effort) * k.beat;
+
+    // The spine follows the head, each joint bending only a little against the one before it.
+    k.jx[0] = k.x; k.jy[0] = k.y;
+    let prev = k.h + Math.PI;
+    for (let j = 1; j < NJ; j++) {
+      const aim = Math.atan2(k.jy[j] - k.jy[j - 1], k.jx[j] - k.jx[j - 1]);
+      const lim = j < NB ? 0.2 : 0.42;
+      const a = prev + clamp(angDiff(prev, aim), -lim, lim);
+      const d = j < NB ? k.seg : k.seg * 0.6;
+      k.jx[j] = k.jx[j - 1] + Math.cos(a) * d;
+      k.jy[j] = k.jy[j - 1] + Math.sin(a) * d;
+      prev = a;
+    }
+  }
+
+  const buf = new Float32Array(160);
+
+  // A closed curve that passes through the midpoints of the n points held in buf.
+  function loop(n) {
+    const lx = buf[(n - 1) * 2], ly = buf[(n - 1) * 2 + 1];
+    ctx.moveTo((lx + buf[0]) / 2, (ly + buf[1]) / 2);
+    for (let i = 0; i < n; i++) {
+      const x = buf[i * 2], y = buf[i * 2 + 1];
+      const j = (i + 1) % n;
+      ctx.quadraticCurveTo(x, y, (x + buf[j * 2]) / 2, (y + buf[j * 2 + 1]) / 2);
+    }
+    ctx.closePath();
+  }
+
+  // An open curve through the n points held in buf.
+  function strand(n) {
+    ctx.moveTo(buf[0], buf[1]);
+    for (let i = 1; i < n - 1; i++) {
+      const x = buf[i * 2], y = buf[i * 2 + 1];
+      ctx.quadraticCurveTo(x, y, (x + buf[i * 2 + 2]) / 2, (y + buf[i * 2 + 3]) / 2);
+    }
+    ctx.lineTo(buf[(n - 1) * 2], buf[(n - 1) * 2 + 1]);
+  }
+
+  function finPair(k, j, lenShare, widthShare, angle, inset) {
+    const { px, py, nx, ny } = k;
+    const fx = ny[j], fy = -nx[j];                       // forward at this joint
+    const w = k.hw * PROFILE[j] * inset, L = k.len * lenShare, Wd = k.len * widthShare;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (let side = -1; side <= 1; side += 2) {
+      const bx = px[j] + nx[j] * w * side, by = py[j] + ny[j] * w * side;
+      const dx = -fx * c + nx[j] * side * s, dy = -fy * c + ny[j] * side * s;      // backward, swung outward
+      const tx = bx + dx * L, ty = by + dy * L;
+      const mx = bx + dx * L * 0.5, my = by + dy * L * 0.5;
+      const qx = -dy * side, qy = dx * side;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.quadraticCurveTo(mx + qx * Wd, my + qy * Wd, tx, ty);
+      ctx.quadraticCurveTo(mx - qx * Wd * 0.7, my - qy * Wd * 0.7, bx, by);
+      ctx.fill();
+    }
+  }
+
+  function drawKoi(k, shadow) {
+    const { px, py, nx, ny, look, hw } = k;
+    const vigour = 0.3 + 0.7 * k.effort;
+
+    // The swimming wave: a sideways sway that grows toward the tail.
+    for (let j = 0; j < NJ; j++) {
+      const a = j > 0 ? j - 1 : 0, b = j < NJ - 1 ? j + 1 : NJ - 1;
+      let tx = k.jx[a] - k.jx[b], ty = k.jy[a] - k.jy[b];
+      const tl = Math.hypot(tx, ty) || 1;
+      tx /= tl; ty /= tl;
+      const u = j / (NB - 1);
+      const sway = k.len * (0.005 + 0.056 * Math.pow(u, 2.1)) * vigour * Math.sin(k.phase - j * 0.5);
+      px[j] = k.jx[j] - ty * sway;
+      py[j] = k.jy[j] + tx * sway;
+    }
+    for (let j = 0; j < NJ; j++) {
+      const a = j > 0 ? j - 1 : 0, b = j < NJ - 1 ? j + 1 : NJ - 1;
+      const tx = px[a] - px[b], ty = py[a] - py[b], tl = Math.hypot(tx, ty) || 1;
+      nx[j] = -ty / tl; ny[j] = tx / tl;
+    }
+
+    // Fins first, so the body covers their roots.
+    ctx.fillStyle = look.fin;
+    const flap = Math.sin(k.phase * 0.5) * 0.16 * vigour;
+    finPair(k, 6, 0.11, 0.045, 0.7 + flap * 0.5, 0.8);
+    finPair(k, 3, 0.2, 0.085, 0.95 + flap, 0.9);
+
+    let n = 0;
+    const root = NB - 1;
+    for (let m = 0; m < NT; m++) {
+      const j = root + m, w = hw * TAIL[m];
+      buf[n++] = px[j] + nx[j] * w; buf[n++] = py[j] + ny[j] * w;
+    }
+    {
+      const j = NJ - 1, fx = ny[j], fy = -nx[j], back = k.seg * 0.6;
+      buf[n++] = px[j] + nx[j] * hw - fx * back; buf[n++] = py[j] + ny[j] * hw - fy * back;
+      buf[n++] = px[j - 1]; buf[n++] = py[j - 1];                                   // the fork
+      buf[n++] = px[j] - nx[j] * hw - fx * back; buf[n++] = py[j] - ny[j] * hw - fy * back;
+    }
+    for (let m = NT - 1; m >= 0; m--) {
+      const j = root + m, w = hw * TAIL[m];
+      buf[n++] = px[j] - nx[j] * w; buf[n++] = py[j] - ny[j] * w;
+    }
+    ctx.beginPath(); loop(n / 2); ctx.fill();
+
+    // Body.
+    n = 0;
+    buf[n++] = px[0] + ny[0] * hw * 0.7; buf[n++] = py[0] - nx[0] * hw * 0.7;        // snout
+    for (let j = 0; j < NB; j++) {
+      const w = hw * PROFILE[j];
+      buf[n++] = px[j] + nx[j] * w; buf[n++] = py[j] + ny[j] * w;
+    }
+    for (let j = NB - 1; j >= 0; j--) {
+      const w = hw * PROFILE[j];
+      buf[n++] = px[j] - nx[j] * w; buf[n++] = py[j] - ny[j] * w;
+    }
+    const outline = n / 2;
+    if (shadow) {
+      ctx.save();
+      ctx.translate(11 * U, 15 * U);
+      ctx.beginPath(); loop(outline);
+      ctx.fillStyle = 'rgba(2,14,18,0.2)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(2,14,18,0.07)'; ctx.lineWidth = 9 * U; ctx.lineJoin = 'round'; ctx.stroke();
+      ctx.restore();
+    }
+    ctx.beginPath(); loop(outline);
+    ctx.fillStyle = look.base; ctx.fill();
+
+    // Markings.
+    for (const mk of look.marks) {
+      const { a, b, los, his } = mk;
+      n = 0;
+      {
+        const mid = (los[0] + his[0]) / 2 * hw * PROFILE[a], ahead = a === 0 ? hw * 0.25 : k.seg * 0.45;
+        buf[n++] = px[a] + ny[a] * ahead + nx[a] * mid; buf[n++] = py[a] - nx[a] * ahead + ny[a] * mid;
+      }
+      for (let j = a; j <= b; j++) {
+        const o = his[j - a] * hw * PROFILE[j];
+        buf[n++] = px[j] + nx[j] * o; buf[n++] = py[j] + ny[j] * o;
+      }
+      {
+        const mid = (los[b - a] + his[b - a]) / 2 * hw * PROFILE[b], behind = k.seg * 0.45;
+        buf[n++] = px[b] - ny[b] * behind + nx[b] * mid; buf[n++] = py[b] + nx[b] * behind + ny[b] * mid;
+      }
+      for (let j = b; j >= a; j--) {
+        const o = los[j - a] * hw * PROFILE[j];
+        buf[n++] = px[j] + nx[j] * o; buf[n++] = py[j] + ny[j] * o;
+      }
+      ctx.globalAlpha = mk.alpha;
+      ctx.fillStyle = mk.color;
+      ctx.beginPath(); loop(n / 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Soft shading along both flanks, so the back reads as rounded.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = look.shade;
+    for (let pass = 0; pass < 2; pass++) {
+      const lw = hw * (pass ? 0.5 : 0.22);
+      ctx.lineWidth = lw;
+      for (let side = -1; side <= 1; side += 2) {
+        n = 0;
+        for (let j = 1; j < NB - 1; j++) {
+          const o = Math.max(0, hw * PROFILE[j] - lw / 2) * side;
+          buf[n++] = px[j] + nx[j] * o; buf[n++] = py[j] + ny[j] * o;
+        }
+        ctx.beginPath(); strand(n / 2); ctx.stroke();
+      }
+    }
+
+    // The fin along the back.
+    n = 0;
+    for (let j = 3; j <= 8; j++) { buf[n++] = px[j]; buf[n++] = py[j]; }
+    ctx.strokeStyle = look.ridge; ctx.lineWidth = hw * 0.11;
+    ctx.beginPath(); strand(n / 2); ctx.stroke();
+
+    // Eyes.
+    ctx.fillStyle = look.eye;
+    const ew = hw * PROFILE[0] * 0.86, er = Math.max(1, hw * 0.075);
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.beginPath();
+      ctx.arc(px[0] + ny[0] * hw * 0.08 + nx[0] * ew * side, py[0] - nx[0] * hw * 0.08 + ny[0] * ew * side, er, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  /* ------------------------------------------------------------------ ripples */
+
+  const ripples = [];
+  let nextDrop = 3;
+
+  function drop(x, y, strength, t) {
+    ripples.push({ x, y, t0: t, life: 5.5, reach: (150 + Math.random() * 110) * U, strength });
+    if (ripples.length > 14) ripples.shift();
+  }
+
+  function drawRipples(t) {
+    ctx.lineWidth = Math.max(1, 1.3 * U);
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i], age = (t - r.t0) / r.life;
+      if (age >= 1) { ripples.splice(i, 1); continue; }
+      const grown = (1 - Math.pow(1 - age, 2.2)) * r.reach;
+      const fade = Math.pow(1 - age, 1.6) * r.strength;
+      for (let ring = 0; ring < 3; ring++) {
+        const rad = grown - ring * 26 * U;
+        if (rad < 3) continue;
+        const a = fade * (1 - ring * 0.28);
+        ctx.strokeStyle = `rgba(2,22,26,${(a * 0.5).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(r.x + 1.2 * U, r.y + 1.8 * U, rad, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = `rgba(216,244,236,${(a * 0.9).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(r.x, r.y, rad, 0, TAU); ctx.stroke();
+      }
+    }
+  }
+
+  /* ------------------------------------------------------------------ lily pads */
+
+  let pads = [];
+
+  function bloomOn(g, x, y, R) {
+    g.save();
+    g.translate(x, y);
+    const ring = (count, len, wid, dist, a0, inner, outer) => {
+      for (let i = 0; i < count; i++) {
+        g.save();
+        g.rotate(a0 + (i * TAU) / count);
+        const tint = g.createLinearGradient(dist, 0, dist + len, 0);
+        tint.addColorStop(0, inner); tint.addColorStop(1, outer);
+        g.fillStyle = tint;
+        g.beginPath();
+        g.moveTo(dist, 0);
+        g.quadraticCurveTo(dist + len * 0.5, -wid, dist + len, 0);
+        g.quadraticCurveTo(dist + len * 0.5, wid, dist, 0);
+        g.fill();
+        g.restore();
+      }
+    };
+    g.shadowColor = 'rgba(8,30,24,0.45)'; g.shadowBlur = R * 0.3 * S; g.shadowOffsetY = R * 0.12 * S;
+    ring(9, R * 0.95, R * 0.3, R * 0.05, 0.2, '#f4b6c8', '#fff1f3');
+    g.shadowColor = 'transparent';
+    ring(8, R * 0.68, R * 0.24, R * 0.04, 0.55, '#eeaabd', '#fbe6ea');
+    ring(6, R * 0.42, R * 0.17, R * 0.02, 0.1, '#ea9bb1', '#f9dbe2');
+    g.fillStyle = '#f0c552';
+    g.beginPath(); g.arc(0, 0, R * 0.13, 0, TAU); g.fill();
+    g.restore();
+  }
+
+  function padSprite(R, r, bloom) {
+    const room = R * 0.45, half = R + room;
+    const c = document.createElement('canvas');
+    c.width = c.height = Math.ceil(half * 2 * S);
+    const g = c.getContext('2d');
+    g.setTransform(S, 0, 0, S, 0, 0);
+    const notch = r() * TAU, gap = 0.2 + r() * 0.12;
+    const leaf = new Path2D();
+    leaf.moveTo(half, half);
+    leaf.arc(half, half, R, notch + gap, notch - gap + TAU);
+    leaf.closePath();
+    g.save();                                                       // its shadow on the pond floor
+    g.shadowColor = 'rgba(2,14,18,0.5)'; g.shadowBlur = R * 0.24 * S;
+    g.shadowOffsetX = R * 0.1 * S; g.shadowOffsetY = R * 0.14 * S;
+    g.fillStyle = '#2b6a48'; g.fill(leaf);
+    g.restore();
+    const green = g.createRadialGradient(half - R * 0.25, half - R * 0.3, R * 0.05, half, half, R);
+    green.addColorStop(0, '#5a9a62'); green.addColorStop(0.6, '#3a7b50'); green.addColorStop(1, '#27583f');
+    g.fillStyle = green; g.fill(leaf);
+    g.save();
+    g.clip(leaf);
+    g.strokeStyle = 'rgba(214,236,196,0.17)'; g.lineWidth = Math.max(0.8, R * 0.012);
+    const veins = 11;
+    for (let i = 0; i < veins; i++) {
+      const a = notch + gap + ((i + 0.5) * (TAU - gap * 2)) / veins;
+      g.beginPath(); g.moveTo(half, half); g.lineTo(half + Math.cos(a) * R, half + Math.sin(a) * R); g.stroke();
+    }
+    g.restore();
+    g.strokeStyle = 'rgba(190,226,176,0.3)'; g.lineWidth = Math.max(1, R * 0.018); g.stroke(leaf);
+    if (bloom) bloomOn(g, half + R * 0.16, half + R * 0.1, R * 0.44);
+    return { c, half };
+  }
+
+  function layPads() {
+    const m = Math.min(W, H);
+    const spots = [
+      { x: m * 0.11, y: m * 0.13, r: m * 0.125, bloom: true },
+      { x: m * 0.33, y: m * 0.045, r: m * 0.082 },
+      { x: m * 0.035, y: m * 0.36, r: m * 0.09 },
+      { x: W - m * 0.09, y: H - m * 0.12, r: m * 0.11 },
+      { x: W - m * 0.29, y: H - m * 0.035, r: m * 0.075 },
+    ];
+    const r = seeded(5);
+    pads = spots.map((s) => ({ x: s.x, y: s.y, sprite: padSprite(s.r, r, s.bloom), p1: r() * TAU, p2: r() * TAU, p3: r() * TAU }));
+  }
+
+  function drawPads(t) {
+    for (const p of pads) {
+      const x = p.x + Math.sin(t * 0.23 + p.p1) * 3 * U, y = p.y + Math.cos(t * 0.19 + p.p2) * 2.4 * U;
+      ctx.setTransform(S, 0, 0, S, 0, 0);
+      ctx.translate(x, y);
+      ctx.rotate(Math.sin(t * 0.16 + p.p3) * 0.03);
+      ctx.drawImage(p.sprite.c, -p.sprite.half, -p.sprite.half, p.sprite.half * 2, p.sprite.half * 2);
+    }
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+  }
+
+  /* ------------------------------------------------------------------ one frame */
+
+  let clock = 0;          // the pond's own time, in seconds
+  let frameNo = 0;
+
+  function step(dt) {
+    clock += dt;
+    for (const k of fish) stepKoi(k, dt, clock);
+    if (clock > nextDrop) {
+      nextDrop = clock + 5 + Math.random() * 8;
+      drop(W * (0.1 + Math.random() * 0.8), H * (0.1 + Math.random() * 0.8), 0.16 + Math.random() * 0.1, clock);
+    }
+  }
+
+  function draw() {
+    if (frameNo++ % LIGHT_EVERY === 0) paintLight(clock);
+    ctx.setTransform(S, 0, 0, S, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(floor, 0, 0, W, H);
+    shimmer(clock, 560 * U, 0, 0.13);                           // light on the floor
+    for (const k of fish) if (k.layer === 0) drawKoi(k, false);
+    ctx.fillStyle = VEIL;                                       // the water above the deeper fish
+    ctx.fillRect(0, 0, W, H);
+    for (const k of fish) if (k.layer === 1) drawKoi(k, true);
+    shimmer(clock + 40, 830 * U, 0.6, 0.05);                    // a fainter wash near the surface
+    drawRipples(clock);
+    drawPads(clock);
+    ctx.drawImage(glaze, 0, 0, W, H);
+  }
+
+  let lastFrame = 0, workMs = 0;
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (now - lastFrame < FRAME_MS - 2) return;                 // 30 frames a second, also on faster screens
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    step(dt * (calm.matches ? 0.5 : 1));
+    draw();
+    // How long one frame's work took, averaged: read it from the canvas's data-ms to compare browsers.
+    workMs += (performance.now() - now - workMs) * 0.05;
+    if (frameNo % 60 === 0) canvas.dataset.ms = workMs.toFixed(2);
+  }
+
+  let restock = 0;
+  function resize() {
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    const dpr = window.devicePixelRatio || 1;
+    S = clamp(Math.sqrt(PIXEL_BUDGET / (W * H)), Math.min(1, dpr), dpr);
+    canvas.width = Math.round(W * S);
+    canvas.height = Math.round(H * S);
+    U = clamp(Math.min(W, H), 420, 1300) / 900;
+    paintFloor(); paintGlaze(); layPads();
+    if (!fish.length) stock();
+    else { clearTimeout(restock); restock = setTimeout(stock, 350); }
+  }
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(frame);
+
+  canvas.addEventListener('pointerdown', (e) => {
+    drop(e.clientX, e.clientY, 0.42, clock);
+    for (const k of fish) {
+      if (Math.hypot(k.x - e.clientX, k.y - e.clientY) < 460 * U) k.goal = { x: e.clientX, y: e.clientY, until: clock + 6 + Math.random() * 3 };
+    }
+  });
+
+  /* ------------------------------------------------------------------ keeping the screen awake */
+
+  // Two ways, used together. The Screen Wake Lock asks the browser outright. The tiny video is
+  // the same thing a long video does: browsers keep the display on while one plays.
+  const statusEl = document.getElementById('status');
+  const statusText = document.getElementById('statusText');
+  const statusTime = document.getElementById('statusTime');
+  const video = document.getElementById('keeper');
+  const ua = navigator.userAgent;
+  // Firefox and Chromium hold the display on for a playing video stream. Safari does so only for
+  // video with sound, so in Safari the Wake Lock is the one that counts.
+  const videoCounts = /(Firefox|Chrome)\/\d/.test(ua) && !/(CriOS|FxiOS|EdgiOS)/.test(ua);
+  const only = location.hash.slice(1);        // #api-only or #video-only turns one way off, to check the other alone
+  const useLock = 'wakeLock' in navigator && only !== 'video-only';
+  const useVideo = typeof HTMLCanvasElement.prototype.captureStream === 'function' && only !== 'api-only';
+  const framed = window.top !== window.self;
+
+  let lock = null, asking = false, refused = 0, lastAsk = 0, heldSince = 0, lastBeat = Date.now();
+  let pulse = null, pulseCtx = null, flip = false;
+
+  function feedVideo() {
+    if (!pulse) {
+      pulse = document.createElement('canvas');
+      pulse.width = pulse.height = 16;
+      pulseCtx = pulse.getContext('2d');
+    }
+    flip = !flip;
+    pulseCtx.fillStyle = flip ? '#0f4447' : '#0e4245';
+    pulseCtx.fillRect(0, 0, 16, 16);
+    if (!video.srcObject) {
+      try { video.srcObject = pulse.captureStream(); } catch (e) { /* this browser has no canvas streams */ }
+    }
+  }
+
+  const videoPlaying = () => useVideo && !!video.srcObject && !video.paused && video.readyState >= 2;
+
+  function stateNow() {
+    if (document.visibilityState !== 'visible') return 'hidden';
+    if (lock || (videoCounts && videoPlaying())) return 'held';
+    if (videoCounts && useVideo && video.paused) return 'waiting';     // the browser wants a click before it plays anything
+    return 'off';
+  }
+
+  function held() {
+    const min = Math.floor((Date.now() - heldSince) / 60000);
+    if (min < 1) return '';
+    const h = Math.floor(min / 60);
+    return '· ' + (h ? h + ' h ' : '') + (min % 60) + ' min';
+  }
+
+  function show() {
+    const s = stateNow();
+    if (s === 'held') { if (!heldSince) heldSince = Date.now(); } else heldSince = 0;
+    statusEl.dataset.state = s;
+    statusEl.dataset.via = [lock ? 'wake-lock' : '', videoPlaying() ? 'video' : ''].filter(Boolean).join(' ');
+    document.body.classList.toggle('attention', s === 'waiting' || s === 'off');
+    const text = s === 'held' ? 'Keeping this screen awake'
+      : s === 'waiting' ? 'Click the water so the pond can keep this screen awake'
+      : s === 'off' ? (framed ? 'This browser will not keep the screen awake from inside another page. Open the pond in its own tab.'
+        : 'This browser will not let a page keep the screen awake.')
+      : '';
+    if (statusText.textContent !== text) statusText.textContent = text;
+    const time = s === 'held' ? held() : '';
+    if (statusTime.textContent !== time) statusTime.textContent = time;
+  }
+
+  async function hold(ev) {
+    const eager = !!ev;       // a click, a key press, or coming back to the tab
+    if (document.visibilityState === 'visible') {
+      if (useVideo) {
+        feedVideo();
+        if (video.paused) video.play().then(show, () => {});
+      }
+      // After three refusals in a row, ask again only every five minutes or when the person does something.
+      if (useLock && !lock && !asking && (eager || refused < 3 || Date.now() - lastAsk > 300000)) {
+        asking = true;
+        lastAsk = Date.now();
+        try {
+          const got = await navigator.wakeLock.request('screen');
+          lock = got;
+          refused = 0;
+          got.addEventListener('release', () => { if (lock === got) lock = null; show(); });
+        } catch (e) { refused++; /* the pond sits in a frame that may not ask, or the browser is saving power */ }
+        asking = false;
+      }
+    }
+    show();
+  }
+
+  document.addEventListener('visibilitychange', hold);
+  window.addEventListener('focus', hold);
+  window.addEventListener('pageshow', hold);
+  for (const ev of ['playing', 'pause', 'emptied']) video.addEventListener(ev, show);
+  for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, hold, { passive: true });
+  setInterval(() => {
+    const now = Date.now();
+    if (now - lastBeat > 90000) heldSince = 0;          // the clock jumped: the computer slept, so the count starts over
+    lastBeat = now;
+    if (useVideo && document.visibilityState === 'visible') feedVideo();
+    show();
+  }, 1000);
+  setInterval(() => hold(), 15000);                     // if the hold is ever dropped, ask again
+  hold();
+
+  /* ------------------------------------------------------------------ caption and full screen */
+
+  let quiet = 0;
+  function stir(ms) {
+    document.body.classList.remove('quiet');
+    clearTimeout(quiet);
+    quiet = setTimeout(() => document.body.classList.add('quiet'), typeof ms === 'number' ? ms : 4500);
+  }
+  for (const ev of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(ev, stir, { passive: true });
+  stir(8000);
+
+  const fsButton = document.getElementById('fs');
+  const root = document.documentElement;
+  const fsElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+  if (!(document.fullscreenEnabled || document.webkitFullscreenEnabled)) fsButton.hidden = true;
+
+  function toggleFullScreen() {
+    try {
+      const done = fsElement()
+        ? (document.exitFullscreen || document.webkitExitFullscreen).call(document)
+        : (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+      if (done && done.catch) done.catch(() => {});
+    } catch (e) { /* full screen is not allowed here */ }
+  }
+  fsButton.addEventListener('click', toggleFullScreen);
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) {
+    document.addEventListener(ev, () => { fsButton.textContent = fsElement() ? 'Leave full screen' : 'Full screen'; });
+  }
+  window.addEventListener('keydown', (e) => {
+    if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !fsButton.hidden) toggleFullScreen();
+  });
+})();
+</script>
+</body>
+</html>
