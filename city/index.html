@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>City at night</title>
-<meta name="claude:search" content="A quiet city skyline at night that fills the screen and keeps it awake for as long as the page stays open and in view, the way a long video does. Window lights switch on and off slowly, a rooftop beacon blinks, and now and then a distant light crosses the sky. The page is nearly black, so it can stay on in a dark room. A caption shows whether the screen is being held awake. Ambient screensaver, keep-awake tab, stay-awake page.">
+<meta name="claude:search" content="A quiet city skyline at night that fills the screen and keeps it awake for as long as the page stays open and in view, the way a long video does. Window lights switch on and off slowly, a rooftop beacon blinks, and far-off planes cross the sky. The page is nearly black, so it can stay on in a dark room. A caption shows whether the screen is being held awake. Ambient screensaver, keep-awake tab, stay-awake page.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#020308">
 <style>
@@ -479,38 +479,49 @@ body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none;
     ctx.globalAlpha = 1;
   }
 
-  // Now and then a far-off aircraft crosses above the roofs: one small steady light and a slow strobe.
-  let plane = null, nextPlane = 20 + Math.random() * 40;
-  function stepPlane(dt) {
-    if (!plane) {
-      if (clock < nextPlane) return;
-      const cw = canvas.width, ch = canvas.height;
-      const ceiling = Math.min(ch * 0.26, roofline - 14 * P);
-      if (ceiling < ch * 0.05) { nextPlane = clock + 120; return; }      // no clear sky above the roofs at this size
-      const dir = Math.random() < 0.5 ? 1 : -1, speed = (13 + Math.random() * 9) * P;
-      const y = ch * 0.05 + Math.random() * (ceiling - ch * 0.05);
-      plane = { x: dir > 0 ? -20 * P : cw + 20 * P, y, vx: dir * speed, vy: (Math.random() - 0.5) * 0.04 * speed, lo: ch * 0.04, hi: ceiling, phase: Math.random() * 2 };
-      return;
+  // Far-off aircraft cross above the roofs, usually one or two at a time and never more than three:
+  // each is one small steady light and a slow strobe.
+  const MAX_PLANES = 3;
+  let planes = [], nextPlane = 0;
+  function launch(partWay) {
+    const cw = canvas.width, ch = canvas.height, lo = ch * 0.04;
+    const ceiling = Math.min(ch * 0.4, roofline - 14 * P);
+    if (ceiling < ch * 0.05) return;                                   // no clear sky above the roofs at this size
+    const dir = Math.random() < 0.5 ? 1 : -1, speed = (13 + Math.random() * 9) * P;
+    // Of a few heights, take the one farthest from the planes already up, so two never fly as a pair.
+    let y = 0, room = -1;
+    for (let i = 0; i < 4; i++) {
+      const tryY = lo + Math.random() * (ceiling - lo);
+      const gap = planes.reduce((near, q) => Math.min(near, Math.abs(q.y - tryY)), ch);
+      if (gap > room) { room = gap; y = tryY; }
     }
-    plane.x += plane.vx * dt;
-    plane.y = clamp(plane.y + plane.vy * dt, plane.lo, plane.hi);
-    if (plane.x < -30 * P || plane.x > canvas.width + 30 * P) {
-      plane = null;
-      nextPlane = clock + 70 + Math.random() * 170;
+    const x = partWay ? cw * (0.25 + Math.random() * 0.5) : dir > 0 ? -20 * P : cw + 20 * P;
+    planes.push({ x, y, vx: dir * speed, vy: (Math.random() - 0.5) * 0.04 * speed, lo, hi: ceiling, phase: Math.random() * 2 });
+  }
+
+  function stepPlanes(dt) {
+    for (const p of planes) {
+      p.x += p.vx * dt;
+      p.y = clamp(p.y + p.vy * dt, p.lo, p.hi);
+    }
+    planes = planes.filter((p) => p.x > -30 * P && p.x < canvas.width + 30 * P);
+    if (clock > nextPlane) {
+      nextPlane = clock + 22 + Math.random() * 34;
+      if (planes.length < MAX_PLANES) launch(false);
     }
   }
 
-  function drawPlane() {
-    if (!plane) return;
-    const s = Math.max(1, 1.3 * P);
-    ctx.globalAlpha = 0.5;
-    ctx.fillStyle = '#e8dcc6';
-    ctx.fillRect(plane.x - s / 2, plane.y - s / 2, s, s);
-    if ((clock + plane.phase) % 1.7 < 0.16) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.7;
-      ctx.drawImage(paleGlow, plane.x - glowSize / 2, plane.y - glowSize / 2);
+  function drawPlanes() {
+    const s = Math.max(2, 2 * P);
+    for (const p of planes) {
+      const blink = (clock + p.phase) % 1.7 < 0.2;
+      ctx.globalCompositeOperation = 'lighter';                        // a soft glow, so it does not pass for a star
+      ctx.globalAlpha = blink ? 1 : 0.28;
+      ctx.drawImage(paleGlow, p.x - glowSize / 2, p.y - glowSize / 2);
       ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = blink ? 1 : 0.7;
+      ctx.fillStyle = '#e8dcc6';
+      ctx.fillRect(p.x - s / 2, p.y - s / 2, s, s);
     }
     ctx.globalAlpha = 1;
   }
@@ -532,7 +543,7 @@ body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none;
         if ((Math.random() < chance(l, share)) !== l.on) { flip(l, 2 + Math.random() * 2.5); break; }
       }
     }
-    stepPlane(dt);
+    stepPlanes(dt);
   }
 
   function draw() {
@@ -542,7 +553,7 @@ body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none;
     ctx.drawImage(still, 0, 0);
     drawFades();
     drawStars();
-    drawPlane();
+    drawPlanes();
     drawBeacons();
   }
 
@@ -556,7 +567,7 @@ body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none;
     draw();
     // How long one frame's work took, averaged: read it from the canvas's data-ms to compare browsers.
     workMs += (performance.now() - now - workMs) * 0.05;
-    if (++frameNo % 20 === 0) canvas.dataset.ms = workMs.toFixed(2);
+    if (++frameNo % 20 === 0) { canvas.dataset.ms = workMs.toFixed(2); canvas.dataset.planes = planes.length; }
   }
 
   function resize() {
@@ -571,8 +582,9 @@ body.quiet:not(.attention) .hud:not(:focus-within) .pill { pointer-events: none;
     glowSize = Math.max(8, Math.round(24 * P));
     redGlow = glowSprite(rgb(BEACON), glowSize);
     paleGlow = glowSprite('236,228,210', glowSize);
-    plane = null;
     layCity(); paintBackdrop(); lightUp();
+    planes = []; nextPlane = clock + 8 + Math.random() * 12;
+    launch(true);                                                  // one is already on its way when the page opens
     draw();
   }
   window.addEventListener('resize', resize);
